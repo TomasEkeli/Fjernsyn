@@ -7,11 +7,11 @@ import { gunzip as gunzipCallback } from 'node:zlib'
 import { BACKUP_SECTIONS, sortKeys, writeBackup } from '../../renderer/helpers/backup'
 import { communitiesBackupSections } from '../../renderer/helpers/communities/backup.js'
 import { foldLaterEvent, LATER_EVENTS } from '../../renderer/helpers/folds/later'
-import { isEventedSection, recordKey } from '../../renderer/helpers/intentFields'
+import { isEventedSection, recordKey, splitFields } from '../../renderer/helpers/intentFields'
 import { applyIntents } from '../../renderer/helpers/intentIndex'
 import { addToRanges, compareEvents, parseSegmentName, rangesHold, readSegment, segmentName, writeEventLine } from '../../renderer/helpers/intentLog'
-import { baseFileName, isBaseFileName, REBASE_THRESHOLD } from '../../renderer/helpers/keptBackup'
-import { mergeStateRecords, readStateFile, SETTLED_BY_RULE, writeStateFile } from '../../renderer/helpers/stateFile'
+import { baseFileName, isBaseFileName, readArchiveHeader, REBASE_THRESHOLD } from '../../renderer/helpers/keptBackup'
+import { mergeStateRecords, readStateFile, recordChangedAt, SETTLED_BY_RULE, writeStateFile } from '../../renderer/helpers/stateFile'
 import { capPending, ensureOwnIdentity, firstMeeting, PENDING_LOG_NAME } from './enrol'
 import { MACHINE_BOUND_SETTINGS } from './machineBound'
 import { backupsFolder, removeOldSafetyCopies, safetyCopyName } from './restore'
@@ -47,6 +47,9 @@ export const SAFETY_COPY_EVERY_MS = 60 * 60_000
 export const FOREIGN_TEMP_MS = 24 * 60 * 60_000
 export const KEEP_MS = 7 * 24 * 60 * 60_000
 export const LOG_CAP_BYTES = 1024 * 1024
+
+/** Archives remembered as read. Nothing in the folder outlives seven days. */
+export const TAKEN_ARCHIVES_KEPT = 20
 export const AHEAD_MS = 5 * 60_000
 const RENAME_TRIES = 5
 const RENAME_RETRY_MS = 200
@@ -357,7 +360,7 @@ export function createKeeper({
 
   /** @param {string | null} folder */
   function emptyState(folder) {
-    return { folder, archive: null, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
+    return { folder, archive: null, taken: [], claimsMadeHonest: false, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
   }
 
   /**
@@ -381,6 +384,8 @@ export function createKeeper({
       seq: state.seq,
       applied: own === undefined ? {} : { [installationId]: own },
       lastHostName: state.lastHostName,
+      // About this machine's own data, not about the folder it is kept in
+      claimsMadeHonest: state.claimsMadeHonest,
     }
   }
 
@@ -393,6 +398,8 @@ export function createKeeper({
       return {
         folder: typeof read?.folder === 'string' ? read.folder : null,
         archive: typeof read?.archive === 'string' && SHA256_HEX.test(read.archive) ? read.archive : null,
+        taken: Array.isArray(read?.taken) ? read.taken.filter(hash => typeof hash === 'string' && SHA256_HEX.test(hash)) : [],
+        claimsMadeHonest: read?.claimsMadeHonest === true,
         segment: whole('segment', 0),
         seq: whole('seq', 0),
         applied: read?.applied !== null && typeof read?.applied === 'object' ? read.applied : {},
@@ -518,8 +525,20 @@ export function createKeeper({
       return null
     }
 
-    archiveCache = { sha256: state.archive, text }
+    const header = readArchiveHeader(text)
+
+    archiveCache = { sha256: state.archive, text, stateTimes: header.ok ? header.stateTimes : {} }
     return archiveCache
+  }
+
+  /**
+   * When the current archive last had each record's state changed, and by
+   * which machine. Empty for an archive written before this version.
+   * @param {string} folder
+   * @returns {Promise<import('../../renderer/helpers/keptBackup').StateTimes>}
+   */
+  async function foldedStateTimes(folder) {
+    return (await readArchive(folder))?.stateTimes ?? {}
   }
 
   /**
@@ -956,6 +975,66 @@ export function createKeeper({
   }
 
   /**
+   * The claim each record carries into an archive: the best anyone holds,
+   * from the archive being replaced, the state files, and what this machine
+   * published. It is what the value argues with once this machine goes quiet
+   * about it, and taking it from the old archive keeps it alive across rebases.
+   *
+   * Unclaimed falls back to the record's own time. That comes from the value,
+   * so both machines derive the same one and folding wins nothing. The fold's
+   * own time would outrank an undelivered change elsewhere and destroy it.
+   *
+   * A record that says nothing of itself, a profile above all, gets no time.
+   *
+   * @param {string} folder
+   * @param {Record<string, Record<string, any>[]>} sections as they are being folded
+   * @param {number} at the fold's time
+   * @returns {Promise<import('../../renderer/helpers/keptBackup').StateTimes>}
+   */
+  async function stateTimesToFold(folder, sections, at) {
+    /** @type {import('../../renderer/helpers/keptBackup').StateTimes} */
+    const claims = { ...(await foldedStateTimes(folder)) }
+
+    const take = (key, claim) => {
+      const held = claims[key]
+      if (held === undefined || claim.at > held.at || (claim.at === held.at && claim.by > held.by)) {
+        claims[key] = claim
+      }
+    }
+
+    for (const { by, state } of await readStateFiles(folder)) {
+      for (const [key, record] of Object.entries(state?.records ?? {})) {
+        take(key, { at: record.at, by })
+      }
+    }
+
+    for (const [key, record] of Object.entries(published)) {
+      take(key, { at: record.at, by: installationId })
+    }
+
+    /** @type {import('../../renderer/helpers/keptBackup').StateTimes} */
+    const folded = {}
+
+    for (const [section, records] of Object.entries(sections)) {
+      if (!BACKUP_SECTIONS.includes(section)) { continue }
+
+      for (const record of records) {
+        const key = recordKey(section, record)
+
+        if (claims[key] !== undefined) {
+          folded[key] = claims[key]
+          continue
+        }
+
+        const changedAt = recordChangedAt(section, record, at)
+        if (changedAt !== null) { folded[key] = { at: changedAt, by: installationId } }
+      }
+    }
+
+    return folded
+  }
+
+  /**
    * The state file this machine last left in the folder, so that a restart
    * does not stamp every record afresh. Its own file, and the only one this
    * machine ever reads for itself.
@@ -971,6 +1050,46 @@ export function createKeeper({
 
     const read = readStateFile(text)
     return read.ok ? read.state.records : {}
+  }
+
+  /**
+   * Own claims brought down to what the records say, once.
+   *
+   * An earlier version restamped what it took in, so a state file can hold
+   * thousands of records claiming one minute nothing happened in. Nothing can
+   * tell such a stamp from an honest one by looking.
+   *
+   * A machine can distrust itself instead. Lowering its own claim costs it
+   * arguments; raising one writes over another machine's value. A record that
+   * says nothing of itself keeps what it has.
+   */
+  async function honestPublishedTimes() {
+    if (state.claimsMadeHonest) { return }
+
+    const sections = await collect()
+    const at = now()
+    let lowered = 0
+
+    for (const [section, records] of Object.entries(sections)) {
+      for (const record of records) {
+        const key = recordKey(section, record)
+        const mine = published[key]
+        if (mine === undefined) { continue }
+
+        const changedAt = recordChangedAt(section, record, at)
+        if (changedAt === null || changedAt >= mine.at) { continue }
+
+        published[key] = { ...mine, at: changedAt }
+        lowered += 1
+      }
+    }
+
+    state.claimsMadeHonest = true
+    await saveMemory()
+
+    if (lowered > 0) {
+      log(`brought ${lowered} of this machine's own claims back to what the records say about themselves`)
+    }
   }
 
   /**
@@ -996,13 +1115,17 @@ export function createKeeper({
       const archive = await readArchive(folder)
 
       const sections = await collect()
+      const foldAt = now()
       const result = await runJob({
         type: 'build',
         sections,
         header: header(),
         cut: currentCut(),
+        // Always, because the worker also decides to archive: one it writes
+        // because its own was unreadable would otherwise fold untimed
+        stateTimes: await stateTimesToFold(folder, sections, foldAt),
         archive,
-        at: now(),
+        at: foldAt,
         lastContentHash: state.contentHash,
         wantArchive,
       })
@@ -1014,7 +1137,7 @@ export function createKeeper({
 
       if (result.newArchive !== null) {
         await writeAtomic(folder, result.newArchive.file, result.newArchive.gz)
-        archiveCache = { sha256: result.newArchive.sha256, text: result.newArchive.text }
+        archiveCache = { sha256: result.newArchive.sha256, text: result.newArchive.text, stateTimes: result.newArchive.stateTimes }
         state.archive = result.newArchive.sha256
         state.segment += 1
         log(`wrote archive ${result.newArchive.file} (${result.newArchive.text.length} chars); segment ${state.segment} starts`)
@@ -1203,7 +1326,7 @@ export function createKeeper({
     const files = await readStateFiles(folder)
     if (files.length === 0) { return [] }
 
-    const merged = mergeStateRecords(files)
+    const merged = mergeStateRecords(files, await foldedStateTimes(folder))
     const byNewest = new Map(Object.entries(merged).map(([key, record]) => [key, fieldsText(record.fields)]))
 
     // The sources as the events have just left them, so that a share of one
@@ -1267,11 +1390,26 @@ export function createKeeper({
             continue
           }
 
+          // The tick takes in before it writes, so a change made here since
+          // the last publication has not had its turn. It beats any claim
+          // stamped before that publication
+          const mine = published[key]
+          if (mine !== undefined && settled.at <= mine.at && fieldsText(splitFields(section, record).state) !== fieldsText(mine.fields)) { continue }
+
           const after = { ...record, ...settled.fields, _id: record._id }
           if (fieldsText(after) === fieldsText(record)) { continue }
 
           writes.push({ section, record: after })
         }
+      }
+
+      // The age travels with the value. Restamping it here would make this
+      // machine the newest claimant for a value it did not make, and the two
+      // would take turns owning it until the real time was gone
+      for (const [key, settled] of Object.entries(merged)) {
+        if (settled.by === installationId) { continue }
+
+        published[key] = { at: settled.at, fields: settled.fields }
       }
 
       if (writes.length === 0) { return [] }
@@ -1454,6 +1592,138 @@ export function createKeeper({
     return sections
   }
 
+  /**
+   * The state another machine folded into an archive this one has not.
+   *
+   * A machine goes quiet about a record once its own archive holds that value,
+   * so the archive is the only place it is. Nothing read another machine's
+   * archive after the first meeting, so the folded value was unreachable and
+   * whatever older copy the other machine still published won every tick.
+   *
+   * Only state fields move, and only where the archive's claim beats what this
+   * machine published. Nothing is removed, and no record of an evented section
+   * is created, existence there being its events' alone.
+   *
+   * Which archive holds the most is no guide: an all-state folder has an empty
+   * cut in every one. So each is read once and remembered.
+   *
+   * @param {string} folder
+   * @returns {Promise<string[]>} the sections whose records moved
+   */
+  async function takeInArchive(folder) {
+    if (state.archive === null) { return [] }
+
+    let names
+    try {
+      names = await fileSystem.readdir(folder)
+    } catch {
+      return []
+    }
+
+    // An archive is named by its hash, so what is read is known without
+    // opening it. Otherwise this gunzips the whole folder every tick
+    const read = new Set([state.archive, ...state.taken].map(baseFileName))
+    const moved = new Set()
+
+    for (const name of names.sort()) {
+      if (!isBaseFileName(name) || read.has(name)) { continue }
+
+      let text
+      try {
+        text = (await gunzip(await fileSystem.readFile(path.join(folder, name)))).toString('utf8')
+      } catch (error) {
+        log(`archive ${name} could not be read (${errorText(error)})`)
+        continue
+      }
+
+      const header = readArchiveHeader(text)
+      const hash = sha256(text)
+
+      if (header.ok && hash !== state.archive && !state.taken.includes(hash)) {
+        for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes })) { moved.add(section) }
+      }
+
+      state.taken = [...state.taken, hash].slice(-TAKEN_ARCHIVES_KEPT)
+      await saveMemory()
+    }
+
+    return [...moved]
+  }
+
+  /**
+   * One archive's folded state onto this machine's records
+   * @param {{ hash: string, text: string, stateTimes: import('../../renderer/helpers/keptBackup').StateTimes }} archive
+   * @returns {Promise<string[]>} the sections whose records moved
+   */
+  async function takeInOneArchive(archive) {
+    const theirs = JSON.parse(archive.text)?.sections
+    if (theirs === null || typeof theirs !== 'object') { return [] }
+
+    /** @type {{ section: string, record: Record<string, any> }[]} */
+    const writes = []
+
+    /** @type {Record<string, { at: number, fields: Record<string, any> }>} */
+    const claimed = {}
+
+    for (const section of BACKUP_SECTIONS) {
+      const records = Array.isArray(theirs[section]) ? theirs[section] : []
+      if (records.length === 0) { continue }
+
+      const datastore = datastores[section]
+      await datastore.countAsync({})
+      const here = new Map(datastore.getAllData().map(record => [recordKey(section, record), record]))
+
+      for (const record of records) {
+        if (typeof record?._id !== 'string' || record._id === '') { continue }
+
+        const key = recordKey(section, record)
+        const folded = archive.stateTimes[key]
+        if (folded === undefined) { continue }
+
+        const mine = published[key]
+        if (mine !== undefined && (mine.at > folded.at || (mine.at === folded.at && installationId > folded.by))) { continue }
+
+        const held = here.get(key)
+        const { state: fields } = splitFields(section, record)
+
+        if (held === undefined) {
+          if (isEventedSection(section)) { continue }
+
+          claimed[key] = { at: folded.at, fields }
+          writes.push({ section, record: { ...fields, _id: record._id } })
+          continue
+        }
+
+        const after = { ...held, ...fields, _id: held._id }
+
+        // Taken whether or not a field moved: publishing this value with an
+        // older time of its own would argue against what it just took in
+        claimed[key] = { at: folded.at, fields: splitFields(section, after).state }
+
+        if (fieldsText(after) === fieldsText(held)) { continue }
+
+        writes.push({ section, record: after })
+      }
+    }
+
+    if (writes.length > 0) {
+      await keepSafetyCopy()
+
+      for (const { section, record } of writes) {
+        await datastores[section].updateAsync({ _id: record._id }, record, { upsert: true })
+      }
+    }
+
+    // The baseline stays this machine's own. What it takes is each value's
+    // age, so the next write does not restamp what it has just taken in
+    published = { ...published, ...claimed }
+
+    const moved = [...new Set(writes.map(({ section }) => section))]
+    log(`took archive ${short(archive.hash)} in: ${writes.length} record${writes.length === 1 ? '' : 's'}${moved.length > 0 ? ` in ${moved.join(', ')}` : ''}`)
+
+    return moved
+  }
+
   // #endregion meeting a folder
 
   // #region the steps
@@ -1528,6 +1798,7 @@ export function createKeeper({
     await removeTemporaryFiles(backupsFolder(dataFolder), { own: true })
 
     published = await readOwnStateFile(folder)
+    await honestPublishedTimes()
 
     await catchUpWithOwnSegment(folder)
     // What was applied before this machine lost its index is read back first,
@@ -1583,6 +1854,13 @@ export function createKeeper({
       for (const section of await takeIn(folder, limit)) { sections.add(section) }
     } catch (error) {
       log(`couldn't take in: ${errorText(error)}`)
+    }
+
+    // Before the state files, which get the last word over the archive
+    try {
+      for (const section of await takeInArchive(folder)) { sections.add(section) }
+    } catch (error) {
+      log(`couldn't take an archive in: ${errorText(error)}`)
     }
 
     try {

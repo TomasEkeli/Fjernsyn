@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SETTLED_BY_RULE, mergeStateRecords, readStateFile, stateChangesSince, writeStateFile } from './stateFile'
+import { SETTLED_BY_RULE, mergeStateRecords, readStateFile, recordChangedAt, stateChangesSince, writeStateFile } from './stateFile'
 
 // Synthetic throughout, shaped as the datastores store it
 
@@ -89,6 +89,60 @@ describe('mergeStateRecords', () => {
       'later/one': { at: 20, by: 'aaaa', fields: { viewCount: 20 } },
       'history/other': { at: 5, by: 'bbbb', fields: { watchProgress: 12 } },
     })
+  })
+
+  it('drops a key the archive folded more recently than any machine claims, since the archive holds that value', () => {
+    expect(mergeStateRecords([desktop, laptop], { 'later/one': { at: 40, by: 'aaaa' } })).toEqual({})
+  })
+
+  it('gives a tie to the state file, which is the later statement, so a time derived too early can never veto', () => {
+    expect(mergeStateRecords([laptop], { 'later/one': { at: 30, by: 'cccc' } })['later/one'])
+      .toEqual({ at: 30, by: 'bbbb', fields: { viewCount: 30 } })
+  })
+
+  it('leaves a key a machine claims more recently than the archive folded it', () => {
+    expect(mergeStateRecords([desktop, laptop], { 'later/one': { at: 29, by: 'aaaa' } })['later/one'])
+      .toEqual({ at: 30, by: 'bbbb', fields: { viewCount: 30 } })
+  })
+
+  it('creates nothing from an archive time for a key no machine claims', () => {
+    expect(mergeStateRecords([desktop], { 'history/gone': { at: 99, by: 'aaaa' } })).toEqual({
+      'later/one': { at: 20, by: 'aaaa', fields: { viewCount: 20 } },
+    })
+  })
+
+  it('merges as it did before when no archive times are given', () => {
+    expect(mergeStateRecords([desktop, laptop])).toEqual(mergeStateRecords([desktop, laptop], {}))
+  })
+})
+
+describe('recordChangedAt', () => {
+  const NOW = 1764200000000
+
+  it('takes the latest of the times a record carries about itself', () => {
+    expect(recordChangedAt('playlists', { createdAt: 10, lastPlayedAt: 40, lastUpdatedAt: 20 }, NOW)).toBe(40)
+    expect(recordChangedAt('history', { timeWatched: 1764100000000 }, NOW)).toBe(1764100000000)
+  })
+
+  it('ignores a field that says when the video went up, not when the record changed', () => {
+    expect(recordChangedAt('history', { published: 1600000000000 }, NOW)).toBeNull()
+    expect(recordChangedAt('later', { published: 1600000000000, premiereDate: NOW + 90000 }, NOW)).toBeNull()
+  })
+
+  it('ignores a time past the fold, so a date in the future cannot claim one', () => {
+    expect(recordChangedAt('history', { timeWatched: NOW + 1 }, NOW)).toBeNull()
+    expect(recordChangedAt('history', { timeWatched: NOW }, NOW)).toBe(NOW)
+  })
+
+  it('has nothing to say about a section whose records carry no time', () => {
+    expect(recordChangedAt('profiles', { name: 'All channels', subscriptions: [] }, NOW)).toBeNull()
+    expect(recordChangedAt('settings', { value: 1 }, NOW)).toBeNull()
+    expect(recordChangedAt('channels', { name: 'A channel' }, NOW)).toBeNull()
+  })
+
+  it('refuses a time that is not a number', () => {
+    expect(recordChangedAt('history', { timeWatched: '1764100000000' }, NOW)).toBeNull()
+    expect(recordChangedAt('aiVerdicts', { checkedAt: Number.NaN }, NOW)).toBeNull()
   })
 })
 

@@ -343,10 +343,38 @@ export function rebaseNeeded(syncText) {
  */
 
 /**
+ * When each folded record's state was last changed, and by which machine. A
+ * machine goes quiet about a record once its archive holds that value, so
+ * without these the folded value has nothing to say for itself.
+ * @typedef {Record<string, { at: number, by: string }>} StateTimes
+ */
+
+/**
  * @typedef {{ ok: false, reason: 'notJson' | 'notArchive' } |
  *   { ok: false, reason: 'newerVersion', formatVersion: number } |
- *   { ok: true, formatVersion: number, appVersion: string | null, installationId: string | null, machineName: string | null, cut: Cut }} ArchiveHeader
+ *   { ok: true, formatVersion: number, appVersion: string | null, installationId: string | null, machineName: string | null, cut: Cut, stateTimes: StateTimes }} ArchiveHeader
  */
+
+/**
+ * The state times an archive holds, ignoring anything that is not one. One
+ * written before they existed has none, and argues for nothing.
+ * @param {unknown} value
+ * @returns {StateTimes}
+ */
+function readStateTimes(value) {
+  if (!isPlainObject(value)) { return {} }
+
+  /** @type {StateTimes} */
+  const times = {}
+
+  for (const [key, held] of Object.entries(value)) {
+    if (isPlainObject(held) && typeof held.at === 'number' && Number.isFinite(held.at) && typeof held.by === 'string' && held.by !== '') {
+      times[key] = { at: held.at, by: held.by }
+    }
+  }
+
+  return times
+}
 
 /**
  * An archive's text: a backup as Export backup writes one, with the cut in
@@ -358,10 +386,11 @@ export function rebaseNeeded(syncText) {
  * @param {string} archive.installationId
  * @param {string | null} [archive.machineName]
  * @param {Cut} [archive.cut]
+ * @param {StateTimes} [archive.stateTimes]
  * @param {Partial<Record<BackupSection, Record<string, any>[]>>} archive.sections
  * @returns {string}
  */
-export function writeArchive({ appVersion, installationId, machineName = null, cut = {}, sections }) {
+export function writeArchive({ appVersion, installationId, machineName = null, cut = {}, stateTimes = {}, sections }) {
   const document = {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
@@ -371,6 +400,7 @@ export function writeArchive({ appVersion, installationId, machineName = null, c
     // Sorted, as two machines folding the same state write the same file and
     // are named by its hash
     cut: sortKeys(cut),
+    stateTimes: sortKeys(stateTimes),
     sections: orderSections(sections),
   }
 
@@ -408,6 +438,7 @@ export function readArchiveHeader(text) {
     installationId: typeof document.installationId === 'string' ? document.installationId : null,
     machineName: typeof document.machineName === 'string' && document.machineName !== '' ? document.machineName : null,
     cut: readCut(document.cut),
+    stateTimes: readStateTimes(document.stateTimes),
   }
 }
 

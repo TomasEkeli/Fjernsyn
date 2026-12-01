@@ -122,7 +122,7 @@ function stateRecords(sections, archived, at) {
  * @param {BuildJob} job
  * @returns {BuildResult}
  */
-function build({ sections, header, cut = {}, archive, at, lastContentHash, wantArchive = false }) {
+function build({ sections, header, cut = {}, stateTimes = {}, archive, at, lastContentHash, wantArchive = false }) {
   const contentHash = sha256(contentText(sections))
 
   // An archive is wanted because the segment and the state file have grown,
@@ -137,7 +137,7 @@ function build({ sections, header, cut = {}, archive, at, lastContentHash, wantA
     return { contentHash, unchanged: false, records: stateRecords(sections, folded, at), newArchive: null }
   }
 
-  const text = writeArchive({ ...header, cut, sections })
+  const text = writeArchive({ ...header, cut, stateTimes, sections })
   const hash = sha256(text)
 
   rememberBase(hash, sections)
@@ -145,10 +145,10 @@ function build({ sections, header, cut = {}, archive, at, lastContentHash, wantA
   return {
     contentHash,
     unchanged: false,
-    // A new archive has every state field there is, so nothing is a delta
-    // against it yet
+    // A new archive has every state field, so nothing is a delta against it
+    // yet. Its folded times speak for those values instead.
     records: stateRecords(sections, sections, at),
-    newArchive: { file: baseFileName(hash), sha256: hash, text, gz: gzipSync(text) },
+    newArchive: { file: baseFileName(hash), sha256: hash, text, gz: gzipSync(text), stateTimes },
   }
 }
 

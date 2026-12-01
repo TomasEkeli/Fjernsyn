@@ -576,7 +576,27 @@ describe('the kept backup format', () => {
         installationId: HEADER.installationId,
         machineName: HEADER.machineName,
         cut,
+        stateTimes: {},
       })
+    })
+
+    it('writes the state times in the header and reads them back, and refuses an entry that is not one', () => {
+      const stateTimes = { 'history/abc': { at: 1764160000000, by: '9b0c' } }
+      const text = writeArchive({ ...HEADER, stateTimes, sections: SECTIONS })
+
+      expect(readArchiveHeader(text)).toMatchObject({ ok: true, stateTimes })
+
+      const document = JSON.parse(text)
+      document.stateTimes = { 'history/abc': { at: 'soon', by: '9b0c' }, 'history/def': { at: 1, by: '' }, 'history/ghi': { at: 2, by: '4e71' } }
+
+      expect(readArchiveHeader(JSON.stringify(document)).stateTimes).toEqual({ 'history/ghi': { at: 2, by: '4e71' } })
+    })
+
+    it('reads an archive written before the state times as having none, so it argues for nothing', () => {
+      const document = JSON.parse(writeArchive({ ...HEADER, sections: SECTIONS }))
+      delete document.stateTimes
+
+      expect(readArchiveHeader(JSON.stringify(document))).toMatchObject({ ok: true, stateTimes: {} })
     })
 
     it('writes the cut with its machines in a fixed order, so two machines folding the same state write the same bytes', () => {

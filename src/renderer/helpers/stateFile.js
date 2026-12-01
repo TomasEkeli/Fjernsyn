@@ -42,6 +42,47 @@ import { recordKey, splitFields } from './intentFields'
  * @typedef {{ by: string, state: StateFile }} StateFileOf
  */
 
+/**
+ * The fields that say a record had changed by the time they name. Each is a
+ * lower bound and never an upper one, which is what makes reading them safe:
+ * too early falls back to the behaviour before it, too late would beat
+ * another machine's genuinely newer value.
+ *
+ * So `timeWatched` and not `published`, which is when the video went up.
+ * `premiereDate` is out for a sharper reason: it is in the future.
+ */
+export const CHANGED_AT_FIELDS = Object.freeze({
+  history: Object.freeze(['timeWatched']),
+  later: Object.freeze(['addedAt']),
+  playlists: Object.freeze(['createdAt', 'lastPlayedAt', 'lastUpdatedAt']),
+  searchHistory: Object.freeze(['lastUpdatedAt']),
+  aiVerdicts: Object.freeze(['checkedAt']),
+  communityShares: Object.freeze(['seenAt', 'sharedAt']),
+})
+
+/**
+ * The latest time a record carries about itself, null where it carries none.
+ * The latest of several lower bounds is a lower bound.
+ *
+ * @param {string} section
+ * @param {Record<string, any>} record
+ * @param {number} notAfter the fold's time, so a date in the future claims nothing
+ * @returns {number | null}
+ */
+export function recordChangedAt(section, record, notAfter) {
+  let at = null
+
+  for (const field of CHANGED_AT_FIELDS[section] ?? []) {
+    const value = record?.[field]
+
+    if (typeof value === 'number' && Number.isFinite(value) && value <= notAfter && (at === null || value > at)) {
+      at = value
+    }
+  }
+
+  return at
+}
+
 const STARTER_SOURCES_OFFERED = 'communitiesStarterSourcesOffered'
 const OFFERED_KEY = `settings/${STARTER_SOURCES_OFFERED}`
 const SOURCE_PREFIX = 'communitySources/'
@@ -100,11 +141,25 @@ export function readStateFile(text) {
 /**
  * One value per key across the machines: the newest `at` wins, ties by the
  * greater installation id, so every machine reaches the same value whichever
- * order the files arrived in
+ * order the files arrived in.
+ *
+ * The archive's folded times are the last word. A machine goes quiet about a
+ * record once its own archive holds that value, so the folded value is in no
+ * state file and cannot win on its own, and the older copy another machine
+ * still publishes is written over it every tick. A key the archive folded
+ * later than any machine claims is dropped: the archive holds that value, so
+ * there is nothing to write.
+ *
+ * The archive must be strictly newer. A tie goes to the state file, the later
+ * statement, which is what makes a derived time safe to use: `watchProgress`
+ * moves without moving `timeWatched`, so both machines can derive the same
+ * time for a record one of them has really moved on.
+ *
  * @param {StateFileOf[]} files
+ * @param {import('./keptBackup').StateTimes} [archiveTimes] when each record's state fields were last changed, for everything the current archive folded in
  * @returns {Record<string, MergedRecord>}
  */
-export function mergeStateRecords(files) {
+export function mergeStateRecords(files, archiveTimes = {}) {
   /** @type {Record<string, MergedRecord>} */
   const merged = {}
 
@@ -116,6 +171,12 @@ export function mergeStateRecords(files) {
       if (wins) {
         merged[key] = { at: record.at, by, fields: record.fields }
       }
+    }
+  }
+
+  for (const [key, folded] of Object.entries(archiveTimes)) {
+    if (merged[key] !== undefined && folded.at > merged[key].at) {
+      delete merged[key]
     }
   }
 

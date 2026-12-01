@@ -1264,6 +1264,72 @@ describe('the keeper', () => {
     })
   })
 
+  describe('this machine\'s own claims', () => {
+    // An earlier version republished what it took in stamped with its own
+    // clock, so a state file can hold a claim far later than anything that
+    // happened to the record. A machine cannot tell one of those from an
+    // honest claim, so it distrusts its own: a claim later than the record's
+    // own time comes down to it, once.
+    it('brings a claim later than the record says back to the record\'s own time, and leaves an earlier one alone', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764100000000) }
+      const other = { _id: 'bbbbbbbbbbb', ...historyEntry('bbbbbbbbbbb', 1764100000000) }
+
+      await a.datastores.history.insertAsync(watched)
+      await a.datastores.history.insertAsync(other)
+
+      // An archive without them, so both are a delta and the state file names
+      // them, as it does on a machine that has been running a while
+      const text = writeArchive({ ...HEADER_Z, cut: {}, sections: { profiles: [MAIN_PROFILE] } })
+      writeFileSync(kept(baseFileName(hashOf(text))), gzipSync(text))
+      saveKeeperState(a, { archive: hashOf(text) })
+
+      // As the restamping left it: one claim long after the watch, one before
+      writeFileSync(ownState('a'), writeStateFile({
+        archive: hashOf(text),
+        records: {
+          'history/aaaaaaaaaaa': { at: 1764190000000, fields: watched },
+          'history/bbbbbbbbbbb': { at: 1764000000000, fields: other },
+        },
+      }))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      const records = stateInFolder('a').records
+
+      expect(records['history/aaaaaaaaaaa'].at).toBe(1764100000000)
+      expect(records['history/bbbbbbbbbbb'].at).toBe(1764000000000)
+      expect(await logOf(a)).toMatch(/brought 1 of this machine's own claims back/)
+    })
+
+    it('does it once, so a claim made since is not pulled back by a later start', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      await a.datastores.history.insertAsync({ _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764100000000) })
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(stateOf(a).claimsMadeHonest).toBe(true)
+
+      // Progress moves without the watch time moving, which is the case the
+      // record's own time understates: the claim for it must stand
+      await a.datastores.history.updateAsync({ _id: 'aaaaaaaaaaa' }, { $set: { watchProgress: 90 } }, {})
+      await a.keeper.tick()
+
+      const claimed = stateInFolder('a').records['history/aaaaaaaaaaa'].at
+
+      a.restart()
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(stateInFolder('a').records['history/aaaaaaaaaaa'].at).toBe(claimed)
+      expect(claimed).toBeGreaterThan(1764100000000)
+    })
+  })
+
   describe('another machine\'s state fields', () => {
     it('writes a record created by an event together with its state from the state file, in one tick', async () => {
       mkdirSync(keptFolder())

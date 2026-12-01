@@ -421,13 +421,7 @@ describe('several machines on one folder', () => {
 
     // The keeper cannot do this yet, and the test stays as it is. A machine
     // reads another machine's archive once, when it first meets the folder.
-    // A state field folded into an archive while this machine's delivery was
-    // down reaches it no other way, so it keeps last week's value for good.
-    // Mending it wants either a change time on state records that survives
-    // being applied elsewhere, or a take in of an archive that folded more
-    // than this machine's. Neither is decided. Recorded in
-    // `.scratch/evented-sync/run/decision-later-ordering.md`.
-    it.skip('turns staleness into the current value when an archive arrives after the state file naming it', SLOW, async () => {
+    it('turns staleness into the current value when an archive arrives after the state file naming it', SLOW, async () => {
       const a = await machine('a')
       const b = await machine('b')
       const carrier = sync(a, b)
