@@ -90,6 +90,30 @@ describe('mergeStateRecords', () => {
       'history/other': { at: 5, by: 'bbbb', fields: { watchProgress: 12 } },
     })
   })
+
+  it('drops a key the archive folded more recently than any machine claims, since the archive holds that value', () => {
+    expect(mergeStateRecords([desktop, laptop], { 'later/one': { at: 40, by: 'aaaa' } })).toEqual({})
+  })
+
+  it('breaks a tie between the archive and a machine by the installation id', () => {
+    expect(mergeStateRecords([laptop], { 'later/one': { at: 30, by: 'cccc' } })).toEqual({})
+    expect(mergeStateRecords([laptop], { 'later/one': { at: 30, by: 'aaaa' } })['later/one']).toEqual({ at: 30, by: 'bbbb', fields: { viewCount: 30 } })
+  })
+
+  it('leaves a key a machine claims more recently than the archive folded it', () => {
+    expect(mergeStateRecords([desktop, laptop], { 'later/one': { at: 29, by: 'aaaa' } })['later/one'])
+      .toEqual({ at: 30, by: 'bbbb', fields: { viewCount: 30 } })
+  })
+
+  it('creates nothing from an archive time for a key no machine claims', () => {
+    expect(mergeStateRecords([desktop], { 'history/gone': { at: 99, by: 'aaaa' } })).toEqual({
+      'later/one': { at: 20, by: 'aaaa', fields: { viewCount: 20 } },
+    })
+  })
+
+  it('merges as it did before when no archive times are given', () => {
+    expect(mergeStateRecords([desktop, laptop])).toEqual(mergeStateRecords([desktop, laptop], {}))
+  })
 })
 
 describe('stateChangesSince', () => {

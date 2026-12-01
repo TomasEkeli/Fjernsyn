@@ -100,11 +100,21 @@ export function readStateFile(text) {
 /**
  * One value per key across the machines: the newest `at` wins, ties by the
  * greater installation id, so every machine reaches the same value whichever
- * order the files arrived in
+ * order the files arrived in.
+ *
+ * The archive's folded times are the last word. A machine stops publishing a
+ * record once its own archive holds that value, so the folded value is in no
+ * state file and cannot win on its own. Without this, the only claim left for
+ * such a key is whatever older copy another machine is still publishing, and
+ * it is written over the newer value every tick. A key the archive folded more
+ * recently than any state file claims is dropped from the merge: the archive
+ * holds the value, so there is nothing to write.
+ *
  * @param {StateFileOf[]} files
+ * @param {import('./keptBackup').StateTimes} [archiveTimes] when each record's state fields were last changed, for everything the current archive folded in
  * @returns {Record<string, MergedRecord>}
  */
-export function mergeStateRecords(files) {
+export function mergeStateRecords(files, archiveTimes = {}) {
   /** @type {Record<string, MergedRecord>} */
   const merged = {}
 
@@ -116,6 +126,15 @@ export function mergeStateRecords(files) {
       if (wins) {
         merged[key] = { at: record.at, by, fields: record.fields }
       }
+    }
+  }
+
+  for (const [key, folded] of Object.entries(archiveTimes)) {
+    const held = merged[key]
+    if (held === undefined) { continue }
+
+    if (folded.at > held.at || (folded.at === held.at && compareStrings(folded.by, held.by) > 0)) {
+      delete merged[key]
     }
   }
 
