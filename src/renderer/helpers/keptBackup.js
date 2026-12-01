@@ -343,10 +343,9 @@ export function rebaseNeeded(syncText) {
  */
 
 /**
- * When each record's state fields were last changed, and by which machine, for
- * everything the archive folded in. A machine stops publishing a record once
- * its own archive holds that value, so without these the folded value has
- * nothing to say for itself and any older copy still being published wins.
+ * When each folded record's state was last changed, and by which machine. A
+ * machine goes quiet about a record once its archive holds that value, so
+ * without these the folded value has nothing to say for itself.
  * @typedef {Record<string, { at: number, by: string }>} StateTimes
  */
 
@@ -357,8 +356,8 @@ export function rebaseNeeded(syncText) {
  */
 
 /**
- * The state times an archive holds, ignoring anything that is not one. An
- * archive written before they existed has none, and argues for nothing.
+ * The state times an archive holds, ignoring anything that is not one. One
+ * written before they existed has none, and argues for nothing.
  * @param {unknown} value
  * @returns {StateTimes}
  */

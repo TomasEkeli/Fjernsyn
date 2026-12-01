@@ -43,20 +43,13 @@ import { recordKey, splitFields } from './intentFields'
  */
 
 /**
- * The fields of a record that say, by themselves, that the record had changed
- * by the time they name. Each is a lower bound on when the record last
- * changed, never an upper one, which is the property that makes deriving a
- * time from them safe: a derived time too early falls back to the behaviour
- * there was before it, and only one too late could beat another machine's
- * genuinely newer value.
+ * The fields that say a record had changed by the time they name. Each is a
+ * lower bound and never an upper one, which is what makes reading them safe:
+ * too early falls back to the behaviour before it, too late would beat
+ * another machine's genuinely newer value.
  *
- * So `timeWatched` is here and `published` is not: one is when this machine
- * last watched the video, the other is when the video went up, which says
- * nothing about the record. `premiereDate` is not here for a sharper reason.
- * It is in the future.
- *
- * A section with no such field is absent, and its records are merged on what
- * the machines claim alone.
+ * So `timeWatched` and not `published`, which is when the video went up.
+ * `premiereDate` is out for a sharper reason: it is in the future.
  */
 export const CHANGED_AT_FIELDS = Object.freeze({
   history: Object.freeze(['timeWatched']),
@@ -68,13 +61,12 @@ export const CHANGED_AT_FIELDS = Object.freeze({
 })
 
 /**
- * When a record says of itself that it had changed, from its own fields: the
- * latest of the times it carries, and null where it carries none. The latest
- * of several lower bounds is a lower bound.
+ * The latest time a record carries about itself, null where it carries none.
+ * The latest of several lower bounds is a lower bound.
  *
  * @param {string} section
  * @param {Record<string, any>} record
- * @param {number} notAfter a time the answer may not pass, the fold's own, so that a field holding a date in the future cannot claim one
+ * @param {number} notAfter the fold's time, so a date in the future claims nothing
  * @returns {number | null}
  */
 export function recordChangedAt(section, record, notAfter) {
@@ -151,20 +143,17 @@ export function readStateFile(text) {
  * greater installation id, so every machine reaches the same value whichever
  * order the files arrived in.
  *
- * The archive's folded times are the last word. A machine stops publishing a
+ * The archive's folded times are the last word. A machine goes quiet about a
  * record once its own archive holds that value, so the folded value is in no
- * state file and cannot win on its own. Without this, the only claim left for
- * such a key is whatever older copy another machine is still publishing, and
- * it is written over the newer value every tick. A key the archive folded more
- * recently than any state file claims is dropped from the merge: the archive
- * holds the value, so there is nothing to write.
+ * state file and cannot win on its own, and the older copy another machine
+ * still publishes is written over it every tick. A key the archive folded
+ * later than any machine claims is dropped: the archive holds that value, so
+ * there is nothing to write.
  *
- * The archive has to be strictly the newer to win. A tie goes to the state
- * file, which is the later statement of the two, and it is what lets a time
- * derived from a record's own fields be used safely: `watchProgress` moves
- * without moving `timeWatched`, so both machines can derive the same time for
- * a record one of them has genuinely moved on. Losing the tie leaves that
- * record where it was.
+ * The archive must be strictly newer. A tie goes to the state file, the later
+ * statement, which is what makes a derived time safe to use: `watchProgress`
+ * moves without moving `timeWatched`, so both machines can derive the same
+ * time for a record one of them has really moved on.
  *
  * @param {StateFileOf[]} files
  * @param {import('./keptBackup').StateTimes} [archiveTimes] when each record's state fields were last changed, for everything the current archive folded in

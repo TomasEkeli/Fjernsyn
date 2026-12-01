@@ -145,9 +145,8 @@ function build({ sections, header, cut = {}, stateTimes = {}, archive, at, lastC
   return {
     contentHash,
     unchanged: false,
-    // A new archive has every state field there is, so nothing is a delta
-    // against it yet. The archive speaks for those values instead, through
-    // the times it folded them with.
+    // A new archive has every state field, so nothing is a delta against it
+    // yet. Its folded times speak for those values instead.
     records: stateRecords(sections, sections, at),
     newArchive: { file: baseFileName(hash), sha256: hash, text, gz: gzipSync(text), stateTimes },
   }

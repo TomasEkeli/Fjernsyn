@@ -48,11 +48,7 @@ export const FOREIGN_TEMP_MS = 24 * 60 * 60_000
 export const KEEP_MS = 7 * 24 * 60 * 60_000
 export const LOG_CAP_BYTES = 1024 * 1024
 
-/**
- * How many archives this machine remembers having read another machine's
- * state out of. Nothing in the folder is removed before it is seven days old,
- * so a handful covers every archive that can still be there.
- */
+/** Archives remembered as read. Nothing in the folder outlives seven days. */
 export const TAKEN_ARCHIVES_KEPT = 20
 export const AHEAD_MS = 5 * 60_000
 const RENAME_TRIES = 5
@@ -536,9 +532,8 @@ export function createKeeper({
   }
 
   /**
-   * When the current archive last had each record's state fields changed, and
-   * by which machine. Empty until an archive written by this version is in the
-   * folder, which leaves the merge exactly as it was.
+   * When the current archive last had each record's state changed, and by
+   * which machine. Empty for an archive written before this version.
    * @param {string} folder
    * @returns {Promise<import('../../renderer/helpers/keptBackup').StateTimes>}
    */
@@ -980,28 +975,20 @@ export function createKeeper({
   }
 
   /**
-   * When each record an archive is about to fold last had its state fields
-   * changed, and by which machine: the best claim anyone holds, from the
-   * archive this one replaces, from every machine's state file, and from what
-   * this machine has published. These are what the folded value argues with
-   * once this machine stops publishing it, and carrying them from the old
-   * archive is what keeps a claim alive across one rebase after another.
+   * The claim each record carries into an archive: the best anyone holds,
+   * from the archive being replaced, the state files, and what this machine
+   * published. It is what the value argues with once this machine goes quiet
+   * about it, and taking it from the old archive keeps it alive across rebases.
    *
-   * A record no one has claimed falls back to what the record says of itself,
-   * its own `timeWatched` or `checkedAt` or the like. That time comes from the
-   * value, so both machines derive the same one for the same record and the
-   * machine that happened to fold gains nothing by folding.
+   * Unclaimed falls back to the record's own time. That comes from the value,
+   * so both machines derive the same one and folding wins nothing. The fold's
+   * own time would outrank an undelivered change elsewhere and destroy it.
    *
-   * The time of the fold is the tempting answer in its place and is wrong: it
-   * would outrank a genuine change made on another machine and not yet
-   * delivered, turning a fix for a stale value into a way to lose a fresh one.
-   *
-   * A record that says nothing about itself, a profile above all, is left
-   * without a time and merges exactly as it did.
+   * A record that says nothing of itself, a profile above all, gets no time.
    *
    * @param {string} folder
-   * @param {Record<string, Record<string, any>[]>} sections the data as it is being folded
-   * @param {number} at the time of the fold
+   * @param {Record<string, Record<string, any>[]>} sections as they are being folded
+   * @param {number} at the fold's time
    * @returns {Promise<import('../../renderer/helpers/keptBackup').StateTimes>}
    */
   async function stateTimesToFold(folder, sections, at) {
@@ -1066,24 +1053,15 @@ export function createKeeper({
   }
 
   /**
-   * This machine's own claims brought back to what its records say about
-   * themselves, once, the first time this version runs.
+   * Own claims brought down to what the records say, once.
    *
-   * An earlier version republished what it took in from the other machine
-   * stamped with its own clock, so a state file can hold thousands of records
-   * claiming one minute that nothing happened in. Those stamps outrank every
-   * honest time, including the record's own, and no rule can tell one from the
-   * other by looking.
+   * An earlier version restamped what it took in, so a state file can hold
+   * thousands of records claiming one minute nothing happened in. Nothing can
+   * tell such a stamp from an honest one by looking.
    *
-   * What a machine can do is distrust itself. Lowering a claim of its own can
-   * only cost it arguments it might have won; it can never write over another
-   * machine's value, which is what a claim too high does. So every claim later
-   * than the record's own time comes down to it, and the two machines are then
-   * arguing with times that came from the data rather than from whichever of
-   * them spoke last.
-   *
-   * A record that says nothing about itself keeps the claim it has, there
-   * being nothing better to say.
+   * A machine can distrust itself instead. Lowering its own claim costs it
+   * arguments; raising one writes over another machine's value. A record that
+   * says nothing of itself keeps what it has.
    */
   async function honestPublishedTimes() {
     if (state.claimsMadeHonest) { return }
@@ -1143,9 +1121,8 @@ export function createKeeper({
         sections,
         header: header(),
         cut: currentCut(),
-        // Worked out whether or not this build archives, because the worker
-        // decides that too: an archive it writes because its own could not be
-        // read would otherwise fold without a single time on it
+        // Always, because the worker also decides to archive: one it writes
+        // because its own was unreadable would otherwise fold untimed
         stateTimes: await stateTimesToFold(folder, sections, foldAt),
         archive,
         at: foldAt,
@@ -1413,11 +1390,9 @@ export function createKeeper({
             continue
           }
 
-          // A local change made since this machine last published is newer
-          // than any claim stamped before that publication, and it has not had
-          // its turn to say so: the tick takes in before it writes. Without
-          // this, a value changed here a moment ago is written over by the
-          // other machine's older copy and the change never reaches the folder
+          // The tick takes in before it writes, so a change made here since
+          // the last publication has not had its turn. It beats any claim
+          // stamped before that publication
           const mine = published[key]
           if (mine !== undefined && settled.at <= mine.at && fieldsText(splitFields(section, record).state) !== fieldsText(mine.fields)) { continue }
 
@@ -1428,10 +1403,9 @@ export function createKeeper({
         }
       }
 
-      // The age of a value comes with it. Without this a machine republishes
-      // what it has just taken in, stamped with its own clock, and becomes the
-      // newest claimant for a value it did not make: two machines then take
-      // turns owning one value and the real change time is lost after one trip
+      // The age travels with the value. Restamping it here would make this
+      // machine the newest claimant for a value it did not make, and the two
+      // would take turns owning it until the real time was gone
       for (const [key, settled] of Object.entries(merged)) {
         if (settled.by === installationId) { continue }
 
@@ -1621,20 +1595,17 @@ export function createKeeper({
   /**
    * The state another machine folded into an archive this one has not.
    *
-   * A machine stops publishing a record the moment its own archive holds that
-   * value, so an archive is the only place those values are. Nothing used to
-   * read another machine's archive after the first meeting, which left every
-   * folded value unreachable: the other machine kept whatever older copy it
-   * was still publishing, and wrote it back over the newer one every tick.
+   * A machine goes quiet about a record once its own archive holds that value,
+   * so the archive is the only place it is. Nothing read another machine's
+   * archive after the first meeting, so the folded value was unreachable and
+   * whatever older copy the other machine still published won every tick.
    *
-   * Only the state fields move, and only where the archive's claim beats what
-   * this machine has published for that key. No record is removed, since an
-   * archive never says that one was, and no record of an evented section is
-   * created, whose existence is its events' alone.
+   * Only state fields move, and only where the archive's claim beats what this
+   * machine published. Nothing is removed, and no record of an evented section
+   * is created, existence there being its events' alone.
    *
-   * Which archive holds the most is no guide to which to read: a folder whose
-   * sections are all state has an empty cut in every one of them. So every
-   * archive is read once, and each is remembered by name afterwards.
+   * Which archive holds the most is no guide: an all-state folder has an empty
+   * cut in every one. So each is read once and remembered.
    *
    * @param {string} folder
    * @returns {Promise<string[]>} the sections whose records moved
@@ -1649,9 +1620,8 @@ export function createKeeper({
       return []
     }
 
-    // An archive is named by its own hash, so what has been read already is
-    // known without opening anything. Reading every archive on every tick
-    // would gunzip the whole folder once a minute
+    // An archive is named by its hash, so what is read is known without
+    // opening it. Otherwise this gunzips the whole folder every tick
     const read = new Set([state.archive, ...state.taken].map(baseFileName))
     const moved = new Set()
 
@@ -1726,9 +1696,8 @@ export function createKeeper({
 
         const after = { ...held, ...fields, _id: held._id }
 
-        // The claim is taken whether or not a field moved. This machine now
-        // holds what the archive folded, and going on to publish it with an
-        // older time of its own would argue against the value it just took
+        // Taken whether or not a field moved: publishing this value with an
+        // older time of its own would argue against what it just took in
         claimed[key] = { at: folded.at, fields: splitFields(section, after).state }
 
         if (fieldsText(after) === fieldsText(held)) { continue }
@@ -1745,10 +1714,8 @@ export function createKeeper({
       }
     }
 
-    // The archive stays the other machine's: this one goes on publishing a
-    // delta against its own. What it takes from the archive is the age of
-    // each value, so that the next write does not stamp what it has just
-    // taken in with the current clock and beat the machine it came from
+    // The baseline stays this machine's own. What it takes is each value's
+    // age, so the next write does not restamp what it has just taken in
     published = { ...published, ...claimed }
 
     const moved = [...new Set(writes.map(({ section }) => section))]
@@ -1889,8 +1856,7 @@ export function createKeeper({
       log(`couldn't take in: ${errorText(error)}`)
     }
 
-    // Before the state files, so that a state file newer than the archive
-    // still has the last word over what the archive folded
+    // Before the state files, which get the last word over the archive
     try {
       for (const section of await takeInArchive(folder)) { sections.add(section) }
     } catch (error) {
