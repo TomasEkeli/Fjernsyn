@@ -42,6 +42,55 @@ import { recordKey, splitFields } from './intentFields'
  * @typedef {{ by: string, state: StateFile }} StateFileOf
  */
 
+/**
+ * The fields of a record that say, by themselves, that the record had changed
+ * by the time they name. Each is a lower bound on when the record last
+ * changed, never an upper one, which is the property that makes deriving a
+ * time from them safe: a derived time too early falls back to the behaviour
+ * there was before it, and only one too late could beat another machine's
+ * genuinely newer value.
+ *
+ * So `timeWatched` is here and `published` is not: one is when this machine
+ * last watched the video, the other is when the video went up, which says
+ * nothing about the record. `premiereDate` is not here for a sharper reason.
+ * It is in the future.
+ *
+ * A section with no such field is absent, and its records are merged on what
+ * the machines claim alone.
+ */
+export const CHANGED_AT_FIELDS = Object.freeze({
+  history: Object.freeze(['timeWatched']),
+  later: Object.freeze(['addedAt']),
+  playlists: Object.freeze(['createdAt', 'lastPlayedAt', 'lastUpdatedAt']),
+  searchHistory: Object.freeze(['lastUpdatedAt']),
+  aiVerdicts: Object.freeze(['checkedAt']),
+  communityShares: Object.freeze(['seenAt', 'sharedAt']),
+})
+
+/**
+ * When a record says of itself that it had changed, from its own fields: the
+ * latest of the times it carries, and null where it carries none. The latest
+ * of several lower bounds is a lower bound.
+ *
+ * @param {string} section
+ * @param {Record<string, any>} record
+ * @param {number} notAfter a time the answer may not pass, the fold's own, so that a field holding a date in the future cannot claim one
+ * @returns {number | null}
+ */
+export function recordChangedAt(section, record, notAfter) {
+  let at = null
+
+  for (const field of CHANGED_AT_FIELDS[section] ?? []) {
+    const value = record?.[field]
+
+    if (typeof value === 'number' && Number.isFinite(value) && value <= notAfter && (at === null || value > at)) {
+      at = value
+    }
+  }
+
+  return at
+}
+
 const STARTER_SOURCES_OFFERED = 'communitiesStarterSourcesOffered'
 const OFFERED_KEY = `settings/${STARTER_SOURCES_OFFERED}`
 const SOURCE_PREFIX = 'communitySources/'
@@ -110,6 +159,13 @@ export function readStateFile(text) {
  * recently than any state file claims is dropped from the merge: the archive
  * holds the value, so there is nothing to write.
  *
+ * The archive has to be strictly the newer to win. A tie goes to the state
+ * file, which is the later statement of the two, and it is what lets a time
+ * derived from a record's own fields be used safely: `watchProgress` moves
+ * without moving `timeWatched`, so both machines can derive the same time for
+ * a record one of them has genuinely moved on. Losing the tie leaves that
+ * record where it was.
+ *
  * @param {StateFileOf[]} files
  * @param {import('./keptBackup').StateTimes} [archiveTimes] when each record's state fields were last changed, for everything the current archive folded in
  * @returns {Record<string, MergedRecord>}
@@ -130,10 +186,7 @@ export function mergeStateRecords(files, archiveTimes = {}) {
   }
 
   for (const [key, folded] of Object.entries(archiveTimes)) {
-    const held = merged[key]
-    if (held === undefined) { continue }
-
-    if (folded.at > held.at || (folded.at === held.at && compareStrings(folded.by, held.by) > 0)) {
+    if (merged[key] !== undefined && folded.at > merged[key].at) {
       delete merged[key]
     }
   }

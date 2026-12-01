@@ -11,7 +11,7 @@ import { isEventedSection, recordKey, splitFields } from '../../renderer/helpers
 import { applyIntents } from '../../renderer/helpers/intentIndex'
 import { addToRanges, compareEvents, parseSegmentName, rangesHold, readSegment, segmentName, writeEventLine } from '../../renderer/helpers/intentLog'
 import { baseFileName, isBaseFileName, readArchiveHeader, REBASE_THRESHOLD } from '../../renderer/helpers/keptBackup'
-import { mergeStateRecords, readStateFile, SETTLED_BY_RULE, writeStateFile } from '../../renderer/helpers/stateFile'
+import { mergeStateRecords, readStateFile, recordChangedAt, SETTLED_BY_RULE, writeStateFile } from '../../renderer/helpers/stateFile'
 import { capPending, ensureOwnIdentity, firstMeeting, PENDING_LOG_NAME } from './enrol'
 import { MACHINE_BOUND_SETTINGS } from './machineBound'
 import { backupsFolder, removeOldSafetyCopies, safetyCopyName } from './restore'
@@ -984,18 +984,24 @@ export function createKeeper({
    * once this machine stops publishing it, and carrying them from the old
    * archive is what keeps a claim alive across one rebase after another.
    *
-   * A record no one has claimed is left without a time, and merges exactly as
-   * it does today. The time of the fold would be the tempting answer and is
-   * wrong: it would outrank a genuine change made on another machine and not
-   * yet delivered, turning a fix for a stale value into a way to lose a fresh
-   * one. Records folded before this version arrive unclaimed and stay so until
-   * something touches them.
+   * A record no one has claimed falls back to what the record says of itself,
+   * its own `timeWatched` or `checkedAt` or the like. That time comes from the
+   * value, so both machines derive the same one for the same record and the
+   * machine that happened to fold gains nothing by folding.
+   *
+   * The time of the fold is the tempting answer in its place and is wrong: it
+   * would outrank a genuine change made on another machine and not yet
+   * delivered, turning a fix for a stale value into a way to lose a fresh one.
+   *
+   * A record that says nothing about itself, a profile above all, is left
+   * without a time and merges exactly as it did.
    *
    * @param {string} folder
    * @param {Record<string, Record<string, any>[]>} sections the data as it is being folded
+   * @param {number} at the time of the fold
    * @returns {Promise<import('../../renderer/helpers/keptBackup').StateTimes>}
    */
-  async function stateTimesToFold(folder, sections) {
+  async function stateTimesToFold(folder, sections, at) {
     /** @type {import('../../renderer/helpers/keptBackup').StateTimes} */
     const claims = { ...(await foldedStateTimes(folder)) }
 
@@ -1024,7 +1030,14 @@ export function createKeeper({
 
       for (const record of records) {
         const key = recordKey(section, record)
-        if (claims[key] !== undefined) { folded[key] = claims[key] }
+
+        if (claims[key] !== undefined) {
+          folded[key] = claims[key]
+          continue
+        }
+
+        const changedAt = recordChangedAt(section, record, at)
+        if (changedAt !== null) { folded[key] = { at: changedAt, by: installationId } }
       }
     }
 
@@ -1081,7 +1094,7 @@ export function createKeeper({
         // Worked out whether or not this build archives, because the worker
         // decides that too: an archive it writes because its own could not be
         // read would otherwise fold without a single time on it
-        stateTimes: await stateTimesToFold(folder, sections),
+        stateTimes: await stateTimesToFold(folder, sections, foldAt),
         archive,
         at: foldAt,
         lastContentHash: state.contentHash,
