@@ -364,7 +364,7 @@ export function createKeeper({
 
   /** @param {string | null} folder */
   function emptyState(folder) {
-    return { folder, archive: null, taken: [], segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
+    return { folder, archive: null, taken: [], claimsMadeHonest: false, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
   }
 
   /**
@@ -388,6 +388,8 @@ export function createKeeper({
       seq: state.seq,
       applied: own === undefined ? {} : { [installationId]: own },
       lastHostName: state.lastHostName,
+      // About this machine's own data, not about the folder it is kept in
+      claimsMadeHonest: state.claimsMadeHonest,
     }
   }
 
@@ -401,6 +403,7 @@ export function createKeeper({
         folder: typeof read?.folder === 'string' ? read.folder : null,
         archive: typeof read?.archive === 'string' && SHA256_HEX.test(read.archive) ? read.archive : null,
         taken: Array.isArray(read?.taken) ? read.taken.filter(hash => typeof hash === 'string' && SHA256_HEX.test(hash)) : [],
+        claimsMadeHonest: read?.claimsMadeHonest === true,
         segment: whole('segment', 0),
         seq: whole('seq', 0),
         applied: read?.applied !== null && typeof read?.applied === 'object' ? read.applied : {},
@@ -1060,6 +1063,55 @@ export function createKeeper({
 
     const read = readStateFile(text)
     return read.ok ? read.state.records : {}
+  }
+
+  /**
+   * This machine's own claims brought back to what its records say about
+   * themselves, once, the first time this version runs.
+   *
+   * An earlier version republished what it took in from the other machine
+   * stamped with its own clock, so a state file can hold thousands of records
+   * claiming one minute that nothing happened in. Those stamps outrank every
+   * honest time, including the record's own, and no rule can tell one from the
+   * other by looking.
+   *
+   * What a machine can do is distrust itself. Lowering a claim of its own can
+   * only cost it arguments it might have won; it can never write over another
+   * machine's value, which is what a claim too high does. So every claim later
+   * than the record's own time comes down to it, and the two machines are then
+   * arguing with times that came from the data rather than from whichever of
+   * them spoke last.
+   *
+   * A record that says nothing about itself keeps the claim it has, there
+   * being nothing better to say.
+   */
+  async function honestPublishedTimes() {
+    if (state.claimsMadeHonest) { return }
+
+    const sections = await collect()
+    const at = now()
+    let lowered = 0
+
+    for (const [section, records] of Object.entries(sections)) {
+      for (const record of records) {
+        const key = recordKey(section, record)
+        const mine = published[key]
+        if (mine === undefined) { continue }
+
+        const changedAt = recordChangedAt(section, record, at)
+        if (changedAt === null || changedAt >= mine.at) { continue }
+
+        published[key] = { ...mine, at: changedAt }
+        lowered += 1
+      }
+    }
+
+    state.claimsMadeHonest = true
+    await saveMemory()
+
+    if (lowered > 0) {
+      log(`brought ${lowered} of this machine's own claims back to what the records say about themselves`)
+    }
   }
 
   /**
@@ -1779,6 +1831,7 @@ export function createKeeper({
     await removeTemporaryFiles(backupsFolder(dataFolder), { own: true })
 
     published = await readOwnStateFile(folder)
+    await honestPublishedTimes()
 
     await catchUpWithOwnSegment(folder)
     // What was applied before this machine lost its index is read back first,
