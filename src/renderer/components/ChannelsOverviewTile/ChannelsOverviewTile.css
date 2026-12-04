@@ -121,7 +121,8 @@
   inline-size: 13px;
   block-size: 26px;
   border: solid #fff;
-  border-width: 0 4px 4px 0;
+  border-block-width: 0 4px;
+  border-inline-width: 0 4px;
   transform: rotate(45deg);
 }
 

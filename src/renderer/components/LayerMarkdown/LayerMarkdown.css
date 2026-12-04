@@ -40,7 +40,7 @@
 }
 
 .layerMarkdown :deep(pre) {
-  overflow-x: auto;
+  overflow-inline: auto;
   padding: 8px;
 }
 

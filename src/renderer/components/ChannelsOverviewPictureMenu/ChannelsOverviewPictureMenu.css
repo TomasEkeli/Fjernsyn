@@ -6,9 +6,9 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  max-inline-size: calc(100vw - 16px);
+  max-inline-size: calc(100vi - 16px);
   padding: 10px;
-  overflow-y: auto;
+  overflow-block: auto;
   border-radius: 6px;
   background-color: var(--card-bg-color);
   box-shadow: 0 4px 12px rgb(0 0 0 / 35%);

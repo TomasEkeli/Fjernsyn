@@ -6,7 +6,7 @@
   padding-inline: 0;
   list-style: none;
   min-inline-size: 220px;
-  overflow-y: auto;
+  overflow-block: auto;
   border-radius: 6px;
   background-color: var(--card-bg-color);
   color: var(--primary-text-color);

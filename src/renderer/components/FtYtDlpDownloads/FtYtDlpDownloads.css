@@ -37,9 +37,9 @@
   inset-block-start: calc(100% - 6px);
   inset-inline-end: 0;
   box-sizing: border-box;
-  inline-size: min(28rem, 92vw);
-  max-block-size: 70vh;
-  overflow-y: auto;
+  inline-size: min(28rem, 92vi);
+  max-block-size: 70vb;
+  overflow-block: auto;
   padding-block: 12px;
   padding-inline: 16px;
   border-radius: 6px;

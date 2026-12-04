@@ -154,7 +154,7 @@
   margin-block: 6px 0;
   margin-inline: 0;
   max-block-size: 260px;
-  overflow-y: auto;
+  overflow-block: auto;
   padding-block: 0;
   padding-inline: 0;
 }

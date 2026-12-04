@@ -9,15 +9,15 @@
 
 .channelHeader {
   padding: 0;
-  max-inline-size: 92vw;
+  max-inline-size: 92vi;
 }
 
 .banner {
   display: block;
   inline-size: 100%;
-  block-size: 13vw;
+  block-size: 13vi;
   min-block-size: 110px;
-  max-block-size: 32vh;
+  max-block-size: 32vb;
   object-fit: cover;
 }
 

@@ -102,8 +102,8 @@ body {
   background-color: rgb(0 0 0 / 50%);
   inset-block-end: 0;
   inset-inline: 0;
-  padding-block: 0.98cqw 1.31cqw;
-  padding-inline: 1.64cqw;
+  padding-block: 0.98cqi 1.31cqi;
+  padding-inline: 1.64cqi;
   position: absolute;
   z-index: 1;
 
@@ -115,7 +115,7 @@ body {
    * it whatever the text does. It is a limit and not a layout: in the
    * ordinary case the type rules below keep the overlay well inside it.
    */
-  max-block-size: 26cqw;
+  max-block-size: 26cqi;
   overflow: hidden;
 }
 
@@ -152,7 +152,7 @@ body {
   block-size: auto;
 
   /* The same share of the tile as the info line; see the type rules below. */
-  font-size: clamp(11px, 2.13cqw, 20px);
+  font-size: clamp(11px, 2.13cqi, 20px);
 }
 
 /*
@@ -174,12 +174,12 @@ body {
  * tile zoomed to 200 per cent on a wide screen from setting headline type.
  */
 :root body .ft-list-item.grid .info .title {
-  font-size: clamp(13px, 2.95cqw, 28px);
+  font-size: clamp(13px, 2.95cqi, 28px);
 }
 
 /* A post's snippet was 15px where a video's title was 18px. */
 :root body .ft-list-post.grid:not(.noThumbnail) .postSnippet {
-  font-size: clamp(13px, 2.46cqw, 24px);
+  font-size: clamp(13px, 2.46cqi, 24px);
 }
 
 /*
@@ -197,8 +197,8 @@ body {
 :root body .ft-list-item.grid .info .infoLine,
 :root body .ft-list-post.grid:not(.noThumbnail) .postHeader,
 :root body .ft-list-post.grid:not(.noThumbnail) .counts {
-  font-size: clamp(11px, 2.13cqw, 20px);
-  margin-block-start: 1.31cqw;
+  font-size: clamp(11px, 2.13cqi, 20px);
+  margin-block-start: 1.31cqi;
 }
 
 /*
@@ -213,19 +213,19 @@ body {
  * container queries. They are the points where the floors have cost enough
  * to matter, found by looking at the wall rather than derived.
  */
-@container (width < 520px) {
+@container (inline-size < 520px) {
   :root body .ft-list-item.grid .info {
     --ft-card-description-lines: 2;
   }
 }
 
-@container (width < 430px) {
+@container (inline-size < 430px) {
   :root body .ft-list-item.grid .info {
     --ft-card-description-lines: 1;
   }
 }
 
-@container (width < 350px) {
+@container (inline-size < 350px) {
   :root body .ft-list-item.grid .info .description {
     display: none;
   }

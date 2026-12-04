@@ -16,6 +16,12 @@
   -webkit-user-drag: none;
 }
 
+/* Which page this is, the same mark the top bar makes on wide windows */
+.navOption.router-link-active {
+  background-color: var(--side-nav-current-color);
+  color: var(--side-nav-current-text-color);
+}
+
 .navOption:hover {
   background-color: var(--side-nav-hover-color);
   color: var(--side-nav-hover-text-color);
@@ -58,7 +64,7 @@
     inset-block: auto 0;
     block-size: 60px;
     inline-size: 100%;
-    overflow-y: hidden;
+    overflow-block: hidden;
     margin-block-start: 0;
     z-index: 3;
     box-shadow: 1px -1px 1px -1px var(--primary-shadow-color);
