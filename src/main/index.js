@@ -2700,11 +2700,15 @@ function runApp() {
 
   // *********** //
 
+  // Select, then send. Upstream #10168 puts the test in an if inside the loop,
+  // which hides the half of this function that decides anything.
   function syncOtherWindows(channel, event, payload) {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (window.webContents.id !== event.sender.id && isFreeTubeUrl(window.webContents.getURL())) {
-        window.webContents.send(channel, payload)
-      }
+    const otherWindows = BrowserWindow.getAllWindows().filter((window) => {
+      return window.webContents.id !== event.sender.id && isFreeTubeUrl(window.webContents.getURL())
+    })
+
+    for (const window of otherWindows) {
+      window.webContents.send(channel, payload)
     }
   }
 
