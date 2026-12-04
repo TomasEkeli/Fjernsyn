@@ -57,9 +57,9 @@
   inset-inline-start: 0;
   box-sizing: border-box;
   inline-size: max-content;
-  max-inline-size: min(22rem, 80vw);
+  max-inline-size: min(22rem, 80vi);
   max-block-size: 16rem;
-  overflow-y: auto;
+  overflow-block: auto;
   padding-block: 6px;
   padding-inline: 10px;
   border-end-end-radius: 6px;

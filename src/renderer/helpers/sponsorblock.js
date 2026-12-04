@@ -99,6 +99,10 @@ export async function sponsorBlockSkipSegments(videoId, categories) {
     }
 
     const json = await response.json()
+
+    // Select, then flatten. Upstream #10168 folds the test into the flatMap
+    // with one shared empty array as the miss value, which is only safe while
+    // nothing keeps a reference to it. It saves one allocation per video.
     return json
       .filter((result) => result.videoID === videoId)
       .flatMap((result) => result.segments)

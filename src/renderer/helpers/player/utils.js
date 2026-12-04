@@ -104,10 +104,17 @@ export function logShakaError(error, context, videoId, details) {
   const args = [message]
 
   if (error.data && error.data.length > 0) {
-    args.push(
-      '\n\nshaka-player Data:',
-      JSON.stringify(error.data)
-    )
+    const dataText = JSON.stringify(error.data, (_, value) => {
+      if (value instanceof Error) {
+        return {
+          name: value.name,
+          message: value.message,
+          stack: value.stack
+        }
+      }
+      return value
+    }, 2)
+    args.push('\n\nshaka-player Data:', dataText)
   }
 
   if (details) {
@@ -506,6 +513,8 @@ function sortAdapationSetsByCodec(periods) {
  */
 function sortAudioAdaptationSetsByBitrate(periods) {
   for (const period of periods) {
+    // Select, then sort. Upstream #10168 moves the test into an if, which
+    // costs a level of nesting and buries which sets are being picked out.
     period.children
       ?.filter(child => typeof child !== 'string' && child.tagName === 'AdaptationSet' &&
         (child.attributes.contentType === 'audio' || child.attributes.mimeType.startsWith('audio/')))

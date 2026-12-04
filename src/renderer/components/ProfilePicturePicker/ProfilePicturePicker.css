@@ -80,7 +80,7 @@
   min-block-size: 0;
   max-block-size: 240px;
   padding: 2px;
-  overflow-y: auto;
+  overflow-block: auto;
   scrollbar-gutter: stable;
 }
 

@@ -94,7 +94,7 @@
   line-height: normal;
   inset-block-start: calc(100% + 6px);
   inset-inline-end: 0;
-  max-inline-size: min(90vw, 60rem);
+  max-inline-size: min(90vi, 60rem);
   padding-block: 10px;
   padding-inline: 10px;
   position: absolute;

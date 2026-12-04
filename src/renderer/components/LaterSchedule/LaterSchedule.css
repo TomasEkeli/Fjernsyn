@@ -77,11 +77,11 @@
   border-radius: 8px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
   box-sizing: border-box;
-  inline-size: min(440px, calc(100vw - 32px));
+  inline-size: min(440px, calc(100vi - 32px));
   inset-block-start: calc(100% + 6px);
   inset-inline-end: 0;
-  max-block-size: 70vh;
-  overflow-y: auto;
+  max-block-size: 70vb;
+  overflow-block: auto;
   padding-block: 4px;
   padding-inline: 12px;
   position: absolute;

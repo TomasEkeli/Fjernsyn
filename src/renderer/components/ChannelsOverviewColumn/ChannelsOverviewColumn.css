@@ -110,7 +110,7 @@
   grid-template-columns: repeat(auto-fill, minmax(114px, 1fr));
   align-content: start;
   gap: 4px;
-  overflow-y: auto;
+  overflow-block: auto;
   padding: 6px;
 
   /* What a leaving channel is placed against while it fades */

@@ -10,7 +10,7 @@
   grid-template-rows: auto auto;
   gap: 8px 12px;
   align-items: center;
-  max-inline-size: min(480px, calc(100vw - 48px));
+  max-inline-size: min(480px, calc(100vi - 48px));
   padding: 12px;
   border-radius: 12px;
   background-color: var(--card-bg-color);

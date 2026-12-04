@@ -101,6 +101,8 @@ function setupNotifyLocaleUpdate(compiler, devServer) {
     devServer.sendMessage(devServer.webSocketServer.clients, 'freetube-locale-update', updatedLocales)
   }
 
+  // Select, then set. Upstream #10168 moves the test into an if inside the
+  // loop; which plugin this is looking for is the point here, not an aside.
   compiler.options.plugins
     .filter(plugin => plugin instanceof ProcessLocalesPlugin)
     .forEach((/** @type {ProcessLocalesPlugin} */plugin) => {

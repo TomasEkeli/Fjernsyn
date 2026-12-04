@@ -111,7 +111,7 @@ function runApp() {
       : []),
   ])
 
-  const ROOT_APP_URL = process.env.NODE_ENV === 'development' ? 'http://localhost:9080' : 'app://bundle/index.html'
+  const ROOT_APP_URL = process.env.NODE_ENV === 'development' ? 'http://localhost:9080/index.html' : 'app://bundle/index.html'
 
   let backendPreference = 'local'
   let backendFallback = true
@@ -572,6 +572,14 @@ function runApp() {
 
       // eslint-disable-next-line n/no-callback-literal
       callback(details.isDirectory ? 'deny' : 'allow')
+    })
+
+    session.defaultSession.registerPreloadScript({
+      type: 'frame',
+      matches: [ROOT_APP_URL],
+      filePath: process.env.NODE_ENV === 'development'
+        ? path.resolve(__dirname, '../../dist/preload.js')
+        : path.resolve(__dirname, 'preload.js')
     })
 
     let docArray
@@ -1166,9 +1174,6 @@ function runApp() {
       webPreferences: {
         webSecurity: false,
         backgroundThrottling: false,
-        preload: process.env.NODE_ENV === 'development'
-          ? path.resolve(__dirname, '../../dist/preload.js')
-          : path.resolve(__dirname, 'preload.js')
       },
       minWidth: 340,
       minHeight: 380,
@@ -2695,6 +2700,8 @@ function runApp() {
 
   // *********** //
 
+  // Select, then send. Upstream #10168 puts the test in an if inside the loop,
+  // which hides the half of this function that decides anything.
   function syncOtherWindows(channel, event, payload) {
     const otherWindows = BrowserWindow.getAllWindows().filter((window) => {
       return window.webContents.id !== event.sender.id && isFreeTubeUrl(window.webContents.getURL())

@@ -6,7 +6,7 @@
   grid-template-columns: repeat(10, 28px);
   gap: 4px;
   padding: 8px;
-  overflow-y: auto;
+  overflow-block: auto;
   border-radius: 6px;
   background-color: var(--card-bg-color);
   box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
