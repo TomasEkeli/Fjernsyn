@@ -192,6 +192,7 @@ const config = {
       'process.env.FT_SUBS_TRACE': JSON.stringify(process.env.FT_SUBS_TRACE ?? ''),
       'process.env.FT_SUBS_FAIL': JSON.stringify(process.env.FT_SUBS_FAIL ?? ''),
       'process.env.FT_WATCH_TRACE': JSON.stringify(process.env.FT_WATCH_TRACE ?? ''),
+      'process.env.FT_AUTODRIVE': JSON.stringify(process.env.FT_AUTODRIVE ?? ''),
       'process.env.FT_SUBS_BUDGET': JSON.stringify(process.env.FT_SUBS_BUDGET ?? ''),
       // Simulates YouTube distrusting our PO token, so the SABR recovery
       // ladder can be exercised without waiting for the real thing

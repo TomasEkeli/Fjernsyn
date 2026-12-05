@@ -190,6 +190,7 @@ const config = {
       'process.env.FT_SUBS_TRACE': JSON.stringify(process.env.FT_SUBS_TRACE ?? ''),
       'process.env.FT_SUBS_FAIL': JSON.stringify(process.env.FT_SUBS_FAIL ?? ''),
       'process.env.FT_WATCH_TRACE': JSON.stringify(process.env.FT_WATCH_TRACE ?? ''),
+      'process.env.FT_AUTODRIVE': JSON.stringify(process.env.FT_AUTODRIVE ?? ''),
       // Holds the Later scheduler's first check back this many seconds, so
       // that an armed stream already live can be made to fire while a video
       // plays, to test the notice on the player
