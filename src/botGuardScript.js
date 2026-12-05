@@ -64,6 +64,8 @@ export default async function (videoId, context, initialAttestationData, ytConfi
   const interpreterJavascript = await bgScriptResponse.text()
 
   if (interpreterJavascript) {
+    fakeChromeObject()
+
     window.yt = { config_: ytConfig } // BotGuard reads the EVENT_ID field
     // eslint-disable-next-line no-new-func
     new Function(interpreterJavascript)()
@@ -99,4 +101,46 @@ export default async function (videoId, context, initialAttestationData, ytConfi
   const integrityTokenBasedMinter = await WebPoMinter.create({ integrityToken: response[0] }, webPoSignalOutput)
 
   return await integrityTokenBasedMinter.mintAsWebsafeString(videoId)
+}
+
+/**
+ * `window.chrome` exists in this view but has no properties, where a real
+ * Chrome has `app`, `csi` and `loadTimes` on it. BotGuard reads it when it
+ * decides which minter to hand back, and the empty object gets the degraded
+ * one: a 92 character integrity token whose PO tokens decode to 93 bytes,
+ * where a good minter's are 88 and 90. Filling the object in is enough on its
+ * own, without touching the user agent. Reported by Shadorc on upstream issue
+ * 10090 (26th of November 2026) and reproduced here on
+ * personal/playback-403-probe.
+ *
+ * This runs in the offscreen minting view only, never in the app itself.
+ */
+function fakeChromeObject() {
+  const started = Date.now() / 1000
+
+  window.chrome = {
+    app: {
+      isInstalled: false,
+      InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' },
+      RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' },
+      getDetails: () => null,
+      getIsInstalled: () => false,
+    },
+    csi: () => ({ onloadT: Date.now(), startE: Date.now(), pageT: performance.now(), tran: 15 }),
+    loadTimes: () => ({
+      commitLoadTime: started,
+      connectionInfo: 'h2',
+      finishDocumentLoadTime: started,
+      finishLoadTime: started,
+      firstPaintAfterLoadTime: 0,
+      firstPaintTime: started,
+      navigationType: 'Other',
+      npnNegotiatedProtocol: 'h2',
+      requestTime: started,
+      startLoadTime: started,
+      wasAlternateProtocolAvailable: false,
+      wasFetchedViaSpdy: true,
+      wasNpnNegotiated: true,
+    }),
+  }
 }
