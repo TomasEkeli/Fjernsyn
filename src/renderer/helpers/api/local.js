@@ -878,6 +878,13 @@ function buildSessionFromYtConfig(ytConfig, fetchFunc) {
  * `ReloadPlaybackContext` from a server `RELOAD_PLAYER_RESPONSE` part, passed
  * verbatim to `/player`. It is what makes the response describe a playable
  * context rather than the finished one the server just told us to leave.
+ * @param {boolean} [options.renewingSession] the caller is replacing a
+ * session whose credentials YouTube refused. The cached attestation is
+ * dropped first, so the renewal is a genuinely new session with a new
+ * identity and a new draw from the serving lottery, rather than a rebuild
+ * inside the session that was just refused.
+ * @param {number} [options._redrawAttempt] internal to the serving-lottery
+ * redraw recursion: how many draws this load has already spent.
  * @returns {Promise<{
  *   info: import('youtubei.js').YT.VideoInfo,
  *   poToken: string | undefined,
@@ -893,7 +900,11 @@ function buildSessionFromYtConfig(ytConfig, fetchFunc) {
  * already in hand, so the watch page records it without a request of its own;
  * `null` when that response has no description to read it from
  */
-export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
+export async function getLocalVideoInfo(id, { reloadPlaybackContext, renewingSession = false, _redrawAttempt = 0 } = {}) {
+  if (renewingSession && _redrawAttempt === 0) {
+    invalidateCachedAttestation()
+  }
+
   let responseTime
   let totalAdTimeMilliseconds = 0
 
@@ -1164,10 +1175,14 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
   // `pot` on a deciphered format or manifest URL is a streaming request
   player.po_token = streamingPoToken
 
+  let rawSabrNLength = null
+
   if (info.streaming_data) {
     await decipherFormats(info.streaming_data.formats, player, clientVersion)
 
     if (info.streaming_data.server_abr_streaming_url) {
+      rawSabrNLength = new URL(info.streaming_data.server_abr_streaming_url).searchParams.get('n')?.length ?? null
+
       info.streaming_data.server_abr_streaming_url = withSessionClientVersion(
         await player.decipher(info.streaming_data.server_abr_streaming_url),
         clientVersion
@@ -1193,6 +1208,23 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
         clientVersion
       )
     }
+  }
+
+  // YouTube decides at issuance whether a fresh session will be served, and
+  // marks the losers: a raw `n` of 15 characters is refused with an
+  // empty-body 403 on its first request, where a served session's is 18.
+  // Fourteen observations on 2026-12-05 split on this with no exception
+  // (thoughts/2026-12-05-serving-lottery.md). The signature will rotate with
+  // the player; an unrecognised length is treated as serving, so rotation
+  // makes this check inert rather than harmful. A redraw drops the cached
+  // attestation and rescrapes, which is a new identity and a new draw, for
+  // the price of one watch page request.
+  if (rawSabrNLength === 15 && _redrawAttempt < 3) {
+    console.warn(`Local API: YouTube issued a session it will not serve (draw ${_redrawAttempt + 1}), redrawing`)
+
+    invalidateCachedAttestation()
+
+    return await getLocalVideoInfo(id, { reloadPlaybackContext, _redrawAttempt: _redrawAttempt + 1 })
   }
 
   if (info.captions?.caption_tracks) {

@@ -190,7 +190,10 @@ export function sabrSource(id, answer, youtube, { captions, chapters, storyboard
    */
   async function renew({ reloadPlaybackContext, rebuilding = false } = {}) {
     try {
-      const fresh = await youtube.getLocalVideoInfo(id, { reloadPlaybackContext })
+      // `renewingSession` makes the load abandon the cached attestation, so
+      // the renewal draws a new session instead of rebuilding inside the one
+      // whose credentials were just refused
+      const fresh = await youtube.getLocalVideoInfo(id, { reloadPlaybackContext, renewingSession: true })
 
       // No token: `getLocalVideoInfo` could not mint one even with retries,
       // and a session with none is walled from its first request

@@ -153,13 +153,16 @@ describe('renewing a SABR source', () => {
     expect(snapshot(source)).toEqual(before)
   })
 
-  it('passes the server\'s reload token on to the module', async () => {
+  it('passes the server\'s reload token on to the module, declaring the renewal', async () => {
     const { source, fake } = await renewable()
     const reloadPlaybackContext = { reloadPlaybackParams: { token: 'from the server' } }
 
     await source.renew({ reloadPlaybackContext })
 
-    expect(fake.callsOf('getLocalVideoInfo').at(-1)).toEqual([ID, { reloadPlaybackContext }])
+    // `renewingSession` is what makes the module abandon the cached
+    // attestation, so the renewal is a new draw rather than a rebuild inside
+    // the session that was just refused
+    expect(fake.callsOf('getLocalVideoInfo').at(-1)).toEqual([ID, { reloadPlaybackContext, renewingSession: true }])
   })
 
   it.each([
