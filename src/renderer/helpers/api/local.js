@@ -1137,10 +1137,13 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
   }
 
   if (info.streaming_data) {
-    await decipherFormats(info.streaming_data.formats, player)
+    await decipherFormats(info.streaming_data.formats, player, clientVersion)
 
     if (info.streaming_data.server_abr_streaming_url) {
-      info.streaming_data.server_abr_streaming_url = await player.decipher(info.streaming_data.server_abr_streaming_url)
+      info.streaming_data.server_abr_streaming_url = withSessionClientVersion(
+        await player.decipher(info.streaming_data.server_abr_streaming_url),
+        clientVersion
+      )
     }
 
     if (info.streaming_data.dash_manifest_url) {
@@ -1148,7 +1151,8 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
         info.streaming_data.dash_manifest_url,
         player,
         contentPoToken,
-        true
+        true,
+        clientVersion
       )
     }
 
@@ -1157,7 +1161,8 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
         info.streaming_data.hls_manifest_url,
         player,
         contentPoToken,
-        false
+        false,
+        clientVersion
       )
     }
   }
@@ -1328,14 +1333,49 @@ export async function getLocalCommentReplies(continuation) {
  */
 
 /**
+ * Deciphering stamps the URL with youtubei.js' own hardcoded client version,
+ * overwriting the one it was issued with:
+ *
+ *   url_components.searchParams.set('cver', Constants.CLIENTS.WEB.VERSION)
+ *
+ * (`core/Player.js`, in `decipher`). In youtubei.js 18.3.0 that constant is
+ * `2.20260623.01.00`, from the 23rd of June 2026, while the version this
+ * session actually introduced itself with is whatever the scraped `ytcfg`
+ * says, currently five months newer. So `/player` is asked as one client and
+ * the stream as another, and the SABR request body names a third.
+ *
+ * This puts the session's own version back. It leaves `n` and `pot` alone:
+ * those two the deciphering is there to set.
+ *
+ * @param {string} url
+ * @param {string} clientVersion the version in `context.client.clientVersion`
+ */
+function withSessionClientVersion(url, clientVersion) {
+  if (!clientVersion) {
+    return url
+  }
+
+  const urlObject = new URL(url)
+
+  if (!urlObject.searchParams.has('cver')) {
+    return url
+  }
+
+  urlObject.searchParams.set('cver', clientVersion)
+
+  return urlObject.toString()
+}
+
+/**
  * @param {Misc.Format[]} formats
  * @param {import('youtubei.js').Player} player
+ * @param {string} clientVersion
  */
-async function decipherFormats(formats, player) {
+async function decipherFormats(formats, player, clientVersion) {
   for (const format of formats) {
     // toDash deciphers the format again, so if we overwrite the original URL,
     // it breaks because the n param would get deciphered twice and then be incorrect
-    format.freeTubeUrl = await format.decipher(player)
+    format.freeTubeUrl = withSessionClientVersion(await format.decipher(player), clientVersion)
   }
 }
 
@@ -1344,8 +1384,9 @@ async function decipherFormats(formats, player) {
  * @param {import('youtubei.js').Player} player
  * @param {string} poToken
  * @param {boolean} isDash
+ * @param {string} clientVersion
  */
-async function decipherManifestUrl(url, player, poToken, isDash) {
+async function decipherManifestUrl(url, player, poToken, isDash, clientVersion) {
   const urlObject = new URL(url)
 
   if (urlObject.searchParams.size > 0) {
@@ -1355,7 +1396,7 @@ async function decipherManifestUrl(url, player, poToken, isDash) {
       urlObject.searchParams.set('mpd_version', '7')
     }
 
-    return await player.decipher(urlObject.toString())
+    return withSessionClientVersion(await player.decipher(urlObject.toString()), clientVersion)
   }
 
   const pathPrefix = isDash ? '/api/manifest/dash' : '/api/manifest/hls_variant'
@@ -1373,7 +1414,7 @@ async function decipherManifestUrl(url, player, poToken, isDash) {
   }
 
   // decipher
-  const deciphered = await player.decipher(urlObject.toString())
+  const deciphered = withSessionClientVersion(await player.decipher(urlObject.toString()), clientVersion)
 
   // convert query parameters back to path parameters
   const decipheredUrlObject = new URL(deciphered)
