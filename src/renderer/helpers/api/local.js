@@ -1136,6 +1136,34 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
     info.storyboards = trailerInfo.storyboards
   }
 
+  // The streaming leg may want a different binding from the `/player` call,
+  // and only the session can say which. Where it wants `visitorData`, that is
+  // a second mint: the binding is fixed when the token is made, so the one in
+  // hand cannot be re-bound.
+  let streamingPoToken = contentPoToken
+
+  if (process.env.IS_ELECTRON && contentPoToken) {
+    const bindsToVideoId = streamTokenBindsToVideoId(htmlExtracts.ytConfig)
+
+    if (!bindsToVideoId && context.client.visitorData) {
+      try {
+        streamingPoToken = await window.ftElectron.generatePoToken(
+          context.client.visitorData,
+          JSON.stringify(context),
+          JSON.stringify(htmlExtracts.initialAttestationData),
+          JSON.stringify(htmlExtracts.ytConfig)
+        )
+      } catch (error) {
+        // The content-bound token stays in hand: it is the wrong binding for
+        // this session, but a refused stream beats no stream at all
+        console.error('Local API, session-bound poToken generation failed', error)
+      }
+    }
+  }
+
+  // `pot` on a deciphered format or manifest URL is a streaming request
+  player.po_token = streamingPoToken
+
   if (info.streaming_data) {
     await decipherFormats(info.streaming_data.formats, player, clientVersion)
 
@@ -1150,7 +1178,7 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
       info.streaming_data.dash_manifest_url = await decipherManifestUrl(
         info.streaming_data.dash_manifest_url,
         player,
-        contentPoToken,
+        streamingPoToken,
         true,
         clientVersion
       )
@@ -1160,7 +1188,7 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
       info.streaming_data.hls_manifest_url = await decipherManifestUrl(
         info.streaming_data.hls_manifest_url,
         player,
-        contentPoToken,
+        streamingPoToken,
         false,
         clientVersion
       )
@@ -1185,7 +1213,8 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
 
   return {
     info,
-    poToken: contentPoToken,
+    // SABR is the only consumer, and it is a streaming request
+    poToken: streamingPoToken,
     clientInfo,
     adEndTimeUnixMs,
     aiVerdict,
@@ -1331,6 +1360,38 @@ export async function getLocalCommentReplies(continuation) {
  *
  * @typedef {Misc.Format & _LocalFormat} LocalFormat
  */
+
+/**
+ * Which content binding Google's video servers expect the streaming PO token
+ * to carry for this session. YouTube signals it per session, in the watch
+ * page's experiment flags: with `html5_generate_content_po_token` the stream
+ * wants a token bound to the video id, and without it one bound to
+ * `visitorData`. A token bound to the other thing is well formed and is
+ * refused, as a SABR session answering 200 with no media and a stream
+ * protection status of 3.
+ *
+ * This reads the flag as yt-dlp does (`get_webpo_content_binding` in
+ * `yt_dlp/extractor/youtube/pot/utils.py`, and the experiment check in
+ * `_video.py`), rather than assuming either binding.
+ *
+ * The `/player` request and the subtitle tracks are not affected: both want
+ * the video id either way.
+ *
+ * @param {object} ytConfig the scraped `ytcfg`
+ * @returns {boolean}
+ */
+function streamTokenBindsToVideoId(ytConfig) {
+  const configs = ytConfig?.WEB_PLAYER_CONTEXT_CONFIGS
+
+  if (!configs) {
+    return false
+  }
+
+  return Object.values(configs).some(
+    config => typeof config?.serializedExperimentFlags === 'string' &&
+      config.serializedExperimentFlags.includes('html5_generate_content_po_token=true')
+  )
+}
 
 /**
  * Deciphering stamps the URL with youtubei.js' own hardcoded client version,
