@@ -307,6 +307,15 @@ app
 
 router.isReady().then(() => {
   app.mount('#app')
+
+  // Testing hook: drives the app to a video on launch, so playback tests run
+  // unattended (see the runner scripts in .scratch/playback-403/). Build-time
+  // only, absent from an ordinary build.
+  if (process.env.FT_AUTODRIVE) {
+    setTimeout(() => {
+      router.push(`/watch/${process.env.FT_AUTODRIVE}`)
+    }, 5000)
+  }
 })
 
 // to avoid accessing electron api from web app build
