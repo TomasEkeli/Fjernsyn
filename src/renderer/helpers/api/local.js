@@ -1136,19 +1136,51 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
     info.storyboards = trailerInfo.storyboards
   }
 
+  // The streaming leg may want a different binding from the `/player` call,
+  // and only the session can say which. Where it wants `visitorData`, that is
+  // a second mint: the binding is fixed when the token is made, so the one in
+  // hand cannot be re-bound.
+  let streamingPoToken = contentPoToken
+
+  if (process.env.IS_ELECTRON && contentPoToken) {
+    const bindsToVideoId = streamTokenBindsToVideoId(htmlExtracts.ytConfig)
+
+    if (!bindsToVideoId && context.client.visitorData) {
+      try {
+        streamingPoToken = await window.ftElectron.generatePoToken(
+          context.client.visitorData,
+          JSON.stringify(context),
+          JSON.stringify(htmlExtracts.initialAttestationData),
+          JSON.stringify(htmlExtracts.ytConfig)
+        )
+      } catch (error) {
+        // The content-bound token stays in hand: it is the wrong binding for
+        // this session, but a refused stream beats no stream at all
+        console.error('Local API, session-bound poToken generation failed', error)
+      }
+    }
+  }
+
+  // `pot` on a deciphered format or manifest URL is a streaming request
+  player.po_token = streamingPoToken
+
   if (info.streaming_data) {
-    await decipherFormats(info.streaming_data.formats, player)
+    await decipherFormats(info.streaming_data.formats, player, clientVersion)
 
     if (info.streaming_data.server_abr_streaming_url) {
-      info.streaming_data.server_abr_streaming_url = await player.decipher(info.streaming_data.server_abr_streaming_url)
+      info.streaming_data.server_abr_streaming_url = withSessionClientVersion(
+        await player.decipher(info.streaming_data.server_abr_streaming_url),
+        clientVersion
+      )
     }
 
     if (info.streaming_data.dash_manifest_url) {
       info.streaming_data.dash_manifest_url = await decipherManifestUrl(
         info.streaming_data.dash_manifest_url,
         player,
-        contentPoToken,
-        true
+        streamingPoToken,
+        true,
+        clientVersion
       )
     }
 
@@ -1156,8 +1188,9 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
       info.streaming_data.hls_manifest_url = await decipherManifestUrl(
         info.streaming_data.hls_manifest_url,
         player,
-        contentPoToken,
-        false
+        streamingPoToken,
+        false,
+        clientVersion
       )
     }
   }
@@ -1180,7 +1213,8 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext } = {}) {
 
   return {
     info,
-    poToken: contentPoToken,
+    // SABR is the only consumer, and it is a streaming request
+    poToken: streamingPoToken,
     clientInfo,
     adEndTimeUnixMs,
     aiVerdict,
@@ -1328,14 +1362,81 @@ export async function getLocalCommentReplies(continuation) {
  */
 
 /**
+ * Which content binding Google's video servers expect the streaming PO token
+ * to carry for this session. YouTube signals it per session, in the watch
+ * page's experiment flags: with `html5_generate_content_po_token` the stream
+ * wants a token bound to the video id, and without it one bound to
+ * `visitorData`. A token bound to the other thing is well formed and is
+ * refused, as a SABR session answering 200 with no media and a stream
+ * protection status of 3.
+ *
+ * This reads the flag as yt-dlp does (`get_webpo_content_binding` in
+ * `yt_dlp/extractor/youtube/pot/utils.py`, and the experiment check in
+ * `_video.py`), rather than assuming either binding.
+ *
+ * The `/player` request and the subtitle tracks are not affected: both want
+ * the video id either way.
+ *
+ * @param {object} ytConfig the scraped `ytcfg`
+ * @returns {boolean}
+ */
+function streamTokenBindsToVideoId(ytConfig) {
+  const configs = ytConfig?.WEB_PLAYER_CONTEXT_CONFIGS
+
+  if (!configs) {
+    return false
+  }
+
+  return Object.values(configs).some(
+    config => typeof config?.serializedExperimentFlags === 'string' &&
+      config.serializedExperimentFlags.includes('html5_generate_content_po_token=true')
+  )
+}
+
+/**
+ * Deciphering stamps the URL with youtubei.js' own hardcoded client version,
+ * overwriting the one it was issued with:
+ *
+ *   url_components.searchParams.set('cver', Constants.CLIENTS.WEB.VERSION)
+ *
+ * (`core/Player.js`, in `decipher`). In youtubei.js 18.3.0 that constant is
+ * `2.20260623.01.00`, from the 23rd of June 2026, while the version this
+ * session actually introduced itself with is whatever the scraped `ytcfg`
+ * says, currently five months newer. So `/player` is asked as one client and
+ * the stream as another, and the SABR request body names a third.
+ *
+ * This puts the session's own version back. It leaves `n` and `pot` alone:
+ * those two the deciphering is there to set.
+ *
+ * @param {string} url
+ * @param {string} clientVersion the version in `context.client.clientVersion`
+ */
+function withSessionClientVersion(url, clientVersion) {
+  if (!clientVersion) {
+    return url
+  }
+
+  const urlObject = new URL(url)
+
+  if (!urlObject.searchParams.has('cver')) {
+    return url
+  }
+
+  urlObject.searchParams.set('cver', clientVersion)
+
+  return urlObject.toString()
+}
+
+/**
  * @param {Misc.Format[]} formats
  * @param {import('youtubei.js').Player} player
+ * @param {string} clientVersion
  */
-async function decipherFormats(formats, player) {
+async function decipherFormats(formats, player, clientVersion) {
   for (const format of formats) {
     // toDash deciphers the format again, so if we overwrite the original URL,
     // it breaks because the n param would get deciphered twice and then be incorrect
-    format.freeTubeUrl = await format.decipher(player)
+    format.freeTubeUrl = withSessionClientVersion(await format.decipher(player), clientVersion)
   }
 }
 
@@ -1344,8 +1445,9 @@ async function decipherFormats(formats, player) {
  * @param {import('youtubei.js').Player} player
  * @param {string} poToken
  * @param {boolean} isDash
+ * @param {string} clientVersion
  */
-async function decipherManifestUrl(url, player, poToken, isDash) {
+async function decipherManifestUrl(url, player, poToken, isDash, clientVersion) {
   const urlObject = new URL(url)
 
   if (urlObject.searchParams.size > 0) {
@@ -1355,7 +1457,7 @@ async function decipherManifestUrl(url, player, poToken, isDash) {
       urlObject.searchParams.set('mpd_version', '7')
     }
 
-    return await player.decipher(urlObject.toString())
+    return withSessionClientVersion(await player.decipher(urlObject.toString()), clientVersion)
   }
 
   const pathPrefix = isDash ? '/api/manifest/dash' : '/api/manifest/hls_variant'
@@ -1373,7 +1475,7 @@ async function decipherManifestUrl(url, player, poToken, isDash) {
   }
 
   // decipher
-  const deciphered = await player.decipher(urlObject.toString())
+  const deciphered = withSessionClientVersion(await player.decipher(urlObject.toString()), clientVersion)
 
   // convert query parameters back to path parameters
   const decipheredUrlObject = new URL(deciphered)
