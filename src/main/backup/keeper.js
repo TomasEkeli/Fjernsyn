@@ -1128,6 +1128,7 @@ export function createKeeper({
         at: foldAt,
         lastContentHash: state.contentHash,
         wantArchive,
+        published,
       })
 
       if (result.unchanged) {

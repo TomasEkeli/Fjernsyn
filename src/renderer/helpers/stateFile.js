@@ -193,13 +193,18 @@ export function mergeStateRecords(files, archiveTimes = {}) {
  * added since the archive has a title and the rest, and is named like any
  * other. One an event created with its intent fields alone is not.
  *
+ * A record already claimed stays claimed, the archive's own value included.
+ * Dropped there, the change back to it is indistinguishable from no change,
+ * and the other machine's older claim wins and writes it away.
+ *
  * @param {string} section
  * @param {Record<string, any>[]} records this machine's, as the datastore has them
  * @param {Record<string, any>[]} archived the same section in the archive
  * @param {number} at
+ * @param {Record<string, StateRecord>} [published] what this machine last published, by key
  * @returns {Record<string, StateRecord>}
  */
-export function stateChangesSince(section, records, archived, at) {
+export function stateChangesSince(section, records, archived, at, published = {}) {
   const before = new Map()
 
   for (const record of archived ?? []) {
@@ -213,7 +218,7 @@ export function stateChangesSince(section, records, archived, at) {
     const key = recordKey(section, record)
     const { state } = splitFields(section, record)
 
-    if (textOf(state) === (before.get(key) ?? '{}')) { continue }
+    if (textOf(state) === (before.get(key) ?? '{}') && published[key] === undefined) { continue }
 
     changes[key] = { at, fields: state }
   }

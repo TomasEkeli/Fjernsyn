@@ -1510,6 +1510,34 @@ describe('the keeper', () => {
       expect(Object.keys(stateInFolder('a').records)).toEqual(['later/aaaaaaaaaaa'])
       expect(await logOf(a)).toMatch(/no state field changed: the state file stays as it is/)
     })
+
+    it('goes on claiming a setting turned back to what the archive says, so the other machine does not write over it', async () => {
+      mkdirSync(keptFolder())
+
+      // The archive folds it on, as it starts out
+      const a = await machine('a', { settings: [{ _id: 'showSubscriptionsLive', value: true }] })
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      await a.datastores.settings.updateAsync({ _id: 'showSubscriptionsLive' }, { $set: { value: false } })
+      await a.keeper.tick()
+
+      const b = await machine('b', { settings: [{ _id: 'showSubscriptionsLive', value: true }] })
+      await b.keeper.start()
+      expect((await settingsOf(b)).showSubscriptionsLive).toBe(false)
+
+      // Back to what the archive says, so only the claim can carry it
+      await b.datastores.settings.updateAsync({ _id: 'showSubscriptionsLive' }, { $set: { value: true } })
+      await b.keeper.tick()
+      expect(stateInFolder('b').records['settings/showSubscriptionsLive'].fields.value).toBe(true)
+
+      // The tick that wrote a's off back over it
+      await b.keeper.tick()
+      expect((await settingsOf(b)).showSubscriptionsLive).toBe(true)
+
+      await a.keeper.tick()
+      expect((await settingsOf(a)).showSubscriptionsLive).toBe(true)
+    })
   })
 
   describe('the safety copy', () => {

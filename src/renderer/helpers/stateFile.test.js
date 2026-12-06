@@ -169,6 +169,19 @@ describe('stateChangesSince', () => {
   it('says nothing about a record the archive has and this machine no longer does', () => {
     expect(stateChangesSince('later', [], [laterItem()], 1764200000000)).toEqual({})
   })
+
+  it('goes on naming a record this machine has claimed, once it is changed back to what the archive says', () => {
+    const published = { 'later/dQw4w9WgXcQ': { at: 1764100000000, fields: { viewCount: 1200 } } }
+
+    const changes = stateChangesSince('later', [laterItem()], [laterItem()], 1764200000000, published)
+
+    expect(changes['later/dQw4w9WgXcQ'].at).toBe(1764200000000)
+    expect(changes['later/dQw4w9WgXcQ'].fields.viewCount).toBe(900)
+  })
+
+  it('says nothing about a record that matches the archive and this machine has never claimed', () => {
+    expect(stateChangesSince('later', [laterItem()], [laterItem()], 1764200000000, {})).toEqual({})
+  })
 })
 
 describe('the rules the newest value does not settle', () => {
