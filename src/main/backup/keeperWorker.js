@@ -41,6 +41,7 @@ import { stateChangesSince } from '../../renderer/helpers/stateFile'
  * @property {number} at the time this machine last changed the state fields it names
  * @property {string | null} lastContentHash the content last written
  * @property {boolean} [wantArchive] the segment and the state file have grown past the threshold
+ * @property {Record<string, import('../../renderer/helpers/stateFile').StateRecord>} [published] what this machine already claims
  */
 
 /**
@@ -107,12 +108,13 @@ function baseSections(base) {
  * @param {Sections} sections
  * @param {Sections} archived
  * @param {number} at
+ * @param {Record<string, import('../../renderer/helpers/stateFile').StateRecord>} [published]
  */
-function stateRecords(sections, archived, at) {
+function stateRecords(sections, archived, at, published = {}) {
   const records = {}
 
   for (const section of BACKUP_SECTIONS) {
-    Object.assign(records, stateChangesSince(section, sections[section] ?? [], archived[section] ?? [], at))
+    Object.assign(records, stateChangesSince(section, sections[section] ?? [], archived[section] ?? [], at, published))
   }
 
   return records
@@ -122,7 +124,7 @@ function stateRecords(sections, archived, at) {
  * @param {BuildJob} job
  * @returns {BuildResult}
  */
-function build({ sections, header, cut = {}, stateTimes = {}, archive, at, lastContentHash, wantArchive = false }) {
+function build({ sections, header, cut = {}, stateTimes = {}, archive, at, lastContentHash, wantArchive = false, published = {} }) {
   const contentHash = sha256(contentText(sections))
 
   // An archive is wanted because the segment and the state file have grown,
@@ -134,7 +136,7 @@ function build({ sections, header, cut = {}, stateTimes = {}, archive, at, lastC
   const folded = archive !== null && !wantArchive ? baseSections(archive) : null
 
   if (folded !== null) {
-    return { contentHash, unchanged: false, records: stateRecords(sections, folded, at), newArchive: null }
+    return { contentHash, unchanged: false, records: stateRecords(sections, folded, at, published), newArchive: null }
   }
 
   const text = writeArchive({ ...header, cut, stateTimes, sections })
@@ -146,7 +148,8 @@ function build({ sections, header, cut = {}, stateTimes = {}, archive, at, lastC
     contentHash,
     unchanged: false,
     // A new archive has every state field, so nothing is a delta against it
-    // yet. Its folded times speak for those values instead.
+    // yet, and the claims against the old one go with it. Its folded times
+    // speak for those values instead.
     records: stateRecords(sections, sections, at),
     newArchive: { file: baseFileName(hash), sha256: hash, text, gz: gzipSync(text), stateTimes },
   }
