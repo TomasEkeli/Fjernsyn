@@ -16,18 +16,11 @@ import {
 import shaka from 'shaka-player'
 
 import { deepCopy } from '../utils'
+import { refusalOf } from './sabrRefusal'
 import { injectedBackoffMs, injectedProtectionStatus, injectedReloadPlaybackContext, noteCredentialsInstalled, noteSessionServing, sabrWallInjectionEnabled, shouldInjectServerReload, shouldInjectWall } from './sabrWallInjection'
 
 const AbortableOperation = shaka.util.AbortableOperation
 const ShakaError = shaka.util.Error
-
-/**
- * How many times to retry a segment that the server answered with a
- * NextRequestPolicy and no media, while attestation is pending.
- * Retrying sends a byte identical request, so a high number achieves nothing
- * except hammering the server.
- */
-const ATTESTATION_RETRY_LIMIT = 3
 
 /**
  * How many server requested backoffs within a single request, and how many
@@ -888,22 +881,27 @@ async function doRequest(
     }
   }
 
-  // The server answered without media because it does not trust the PO token.
-  // Retrying sends an identical request, so it cannot succeed; a fresh token
-  // sometimes is trusted, and that is rung 0 of the ladder.
+  // The server answered without media because it refuses to serve this
+  // session: a distrusted token, an empty-body HTTP 403, or a pending
+  // attestation whose retries are spent (see `refusalOf` for each one's
+  // meaning). Retrying sends an identical request, so it cannot succeed; a
+  // fresh session sometimes is served, and that is rung 0 of the ladder.
   //
-  // The two refusals differ only in how long to humour them. A pending
-  // attestation (status 2) arrives with a retry directive, so it is not a wall
-  // until those retries are spent. A rejected token (status 3) has nothing to
-  // retry: the server has already said what it thinks of this token, and
-  // sending it again cannot change that answer. It used to skip the ladder
-  // altogether and fail the video outright, which is the wrong way round, and
-  // wrong on the evidence: reopening a video that died this way plays it back
-  // in the same formats, because reopening is what mints the new token.
-  const attestationBlocked = !receivedMediaPart && (
-    invalidPoToken ||
-    (protectionStatus >= 2 && currentState.cumulativeRetryDueToNextRequestPolicy >= ATTESTATION_RETRY_LIMIT)
-  )
+  // A rejected token used to skip the ladder altogether and fail the video
+  // outright, which is the wrong way round, and wrong on the evidence:
+  // reopening a video that died this way plays it back in the same formats,
+  // because reopening is what mints the new token. The empty-body 403 made
+  // the same mistake until December 2026: it threw a CRITICAL error and
+  // killed the load, exactly when the serving lottery's dud sessions started
+  // answering request zero this way.
+  const refusal = refusalOf({
+    receivedMediaPart,
+    chunkCount: responseDataChunks.length,
+    invalidPoToken,
+    protectionStatus,
+    retriesDueToPolicy: currentState.cumulativeRetryDueToNextRequestPolicy,
+    httpStatus: response?.status,
+  })
 
   if (responseDataChunks.length > 0 && segmentComplete) {
     const data = /** @__NOINLINE__ */ concatenateChunks(responseDataChunks)
@@ -927,7 +925,7 @@ async function doRequest(
       fromCache: false,
       originalRequest: operationInputs.request,
     }
-  } else if (attestationBlocked) {
+  } else if (refusal) {
     const decision = currentState.recovery.decideOnRefusal({
       hasServedMedia: currentState.sabrStreamState.hasServedMedia,
       sessionEnded: currentState.sabrStreamState.playerReloadRequested,
@@ -944,7 +942,7 @@ async function doRequest(
     if (!currentState.sabrStreamState.refreshInFlight) {
       currentState.sabrStreamState.refreshInFlight = true
 
-      currentState.recovery.noteRefreshStarted()
+      currentState.recovery.noteRefreshStarted(refusal)
 
       currentState.beginRefresh()
       currentState.eventEmitter.emit('refresh-needed')

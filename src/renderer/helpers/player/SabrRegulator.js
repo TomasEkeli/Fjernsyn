@@ -43,7 +43,7 @@ const AbortableOperation = shaka.util.AbortableOperation
  * @type {object}
  * @property {() => void} noteMediaServed
  * @property {(facts: { hasServedMedia: boolean, sessionEnded: boolean }) => RecoveryDecision} decideOnRefusal
- * @property {() => void} noteRefreshStarted
+ * @property {(cause: string) => void} noteRefreshStarted
  * @property {(facts: { description: string, hasServedMedia: boolean, sessionEnded: boolean }) => RecoveryDecision} decideOnLoopSuspicion
  * @property {(facts: { reason: string, sessionEnded: boolean }) => RecoveryDecision} decideOnRefreshAbandoned
  * @property {(facts: { description: string, sessionEnded: boolean }) => RecoveryDecision} decideOnServerReload
@@ -606,8 +606,9 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
      * Records that a credential refresh is actually starting, which is what
      * spends the budget. Both the audio and the video request are told to
      * refresh, and only the first of them starts one.
+     * @param {string} cause the refusal in the server's terms, from `refusalOf`
      */
-    noteRefreshStarted() {
+    noteRefreshStarted(cause) {
       ladder.refreshes += 1
       ladder.refreshesThisEpisode += 1
 
@@ -622,7 +623,7 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
 
       const playbackLeft = secondsOfPlaybackLeft(playerContext?.getPlayer())
 
-      console.warn(`${RECOVERY_LOG} PO token not trusted, refreshing credentials (attempt ${ladder.refreshes}, ${playbackLeft.toFixed(1)}s of watching left)`)
+      console.warn(`${RECOVERY_LOG} ${cause}, refreshing credentials (attempt ${ladder.refreshes}, ${playbackLeft.toFixed(1)}s of watching left)`)
     },
 
     /**
