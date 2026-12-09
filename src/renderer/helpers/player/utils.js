@@ -420,6 +420,21 @@ export function deduplicateAudioTracks(tracks) {
 }
 
 /**
+ * The variants of the default audio track, or all of them where none says it
+ * is. A PeerTube HLS has no `EXT-X-MEDIA` renditions, so shaka leaves
+ * `audioRoles` null. Returning none throws in `selectVariantTrack`.
+ *
+ * @template {{ audioRoles?: string[] | null }} T
+ * @param {T[]} variants
+ * @returns {T[]}
+ */
+export function mainAudioVariants(variants) {
+  const main = variants.filter(variant => variant.audioRoles?.includes('main'))
+
+  return main.length > 0 ? main : variants
+}
+
+/**
  * @param {string} match
  */
 export function hlsProxiedUrlReplacer(match) {

@@ -192,6 +192,7 @@ import {
   getSponsorBlockSegments,
   hlsProxiedUrlReplacer,
   logShakaError,
+  mainAudioVariants,
   manifestPreprocessorTXml,
   PLAYER_LOCALE_MAPPINGS,
   requestFilter,
@@ -2192,12 +2193,7 @@ function setDashQuality(quality, audioBandwidth, label) {
   if (label) {
     variants = variants.filter(variant => variant.label === label)
   } else if (hasMultipleAudioTracks.value) {
-    // default audio track
-    const filteredVariants = variants.filter(variant => variant.audioRoles.includes('main'))
-    // Sometimes there is nothing marked as main, don't filter in this case
-    if (filteredVariants.length > 0) {
-      variants = filteredVariants
-    }
+    variants = mainAudioVariants(variants)
   }
 
   const isPortrait = variants[0].height > variants[0].width
@@ -3954,8 +3950,7 @@ async function performFirstLoad() {
           let variants = player.getVariantTracks()
 
           if (hasMultipleAudioTracks.value) {
-            // default audio track
-            variants = variants.filter(variant => variant.audioRoles.includes('main'))
+            variants = mainAudioVariants(variants)
           }
 
           const highestBandwidth = Math.max(...variants.map(variant => variant.audioBandwidth))
@@ -4231,12 +4226,7 @@ watch(
             if (label) {
               variants = variants.filter(variant => variant.label === label)
             } else if (variants.length > 1) {
-              // default audio track
-              const filteredVariants = variants.filter(variant => variant.audioRoles.includes('main'))
-              // Sometimes there is nothing marked as main, don't filter in this case
-              if (filteredVariants.length > 0) {
-                variants = filteredVariants
-              }
+              variants = mainAudioVariants(variants)
             }
 
             let chosenVariant
