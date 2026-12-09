@@ -602,9 +602,10 @@ async function applyStarterSetOnce({ state, rootGetters, dispatch }) {
 /**
  * The names of the shipped sets, by id, in the language of the moment. Each
  * message key is written out here because the lint rule does not allow one
- * built at run time. A shipped set with no name here is not made, and says so.
+ * built at run time. A shipped set with no name here is skipped, and the
+ * others are still made; a test holds the map complete.
  */
-const SHIPPED_SET_NAMES = Object.freeze({
+export const SHIPPED_SET_NAMES = Object.freeze({
   'shipped:video': () => i18n.global.t('Communities.Shipped Sets.Video'),
   'shipped:music': () => i18n.global.t('Communities.Shipped Sets.Music'),
   'shipped:documentaries': () => i18n.global.t('Communities.Shipped Sets.Documentaries'),
@@ -618,7 +619,8 @@ const SHIPPED_SET_NAMES = Object.freeze({
  * set already stored under a shipped id is the reader's and is kept as it is.
  * The first time, with no stop ever chosen, the wall moves to Video. A write
  * that fails is logged and leaves Communities open: nothing is listed as made
- * until the sets are written, so the next open tries again.
+ * until the sets are written, so the next open tries again. A set with no name
+ * (`SHIPPED_SET_NAMES`) is skipped alone, and not listed as made.
  *
  * @param {any} context
  */
@@ -629,18 +631,25 @@ async function applyShippedSets({ rootGetters, dispatch }) {
   const sets = readSets(rootGetters.getCommunitiesSets)
   const stored = new Set(sets.map(set => set.id))
 
+  const unnamed = toApply.filter(set => !Object.hasOwn(SHIPPED_SET_NAMES, set.id)).map(set => set.id)
+
+  if (unnamed.length > 0) {
+    console.error(`Communities: no name for the shipped sets ${unnamed.join(', ')}, so they are not made`)
+  }
+
   let made
 
   try {
     made = toApply
-      .filter(set => !stored.has(set.id))
+      .filter(set => !stored.has(set.id) && !unnamed.includes(set.id))
       .map(({ id, sourceIds }) => ({ id, name: SHIPPED_SET_NAMES[id](), sourceIds }))
 
     if (made.length > 0) {
       await dispatch('updateCommunitiesSets', [...sets, ...made])
     }
 
-    await dispatch('updateCommunitiesShippedSetsApplied', withShippedSetsApplied(rootGetters.getCommunitiesShippedSetsApplied))
+    // A set with no name is not listed, so that it is made once it has one
+    await dispatch('updateCommunitiesShippedSetsApplied', withShippedSetsApplied(rootGetters.getCommunitiesShippedSetsApplied).filter(id => !unnamed.includes(id)))
   } catch (error) {
     console.error('Communities: could not make the shipped sets', error)
     return

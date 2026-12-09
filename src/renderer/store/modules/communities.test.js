@@ -9,7 +9,8 @@ import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
 import { wallVideos } from '../../helpers/communities/shares'
 import { STARTER_SOURCE_IDS, starterSources } from '../../helpers/communities/starterSet'
 import { SyncEvents } from '../../../constants'
-import communities from './communities'
+import { SHIPPED_SETS, shippedSetsToApply, withShippedSetsApplied } from '../../helpers/communities/shippedSets'
+import communities, { SHIPPED_SET_NAMES } from './communities'
 
 // A real feed of lemmy.cafe's mealtimevideos, trimmed to two posts
 import mealtimeTopWeek from '../../helpers/communities/kinds/fixtures/lemmy.cafe--mealtimevideos-topweek.xml?raw'
@@ -45,6 +46,16 @@ vi.mock('../../helpers/communities/starterSet', async (importOriginal) => {
   const actual = await importOriginal()
   const { hackerTubeSource } = await import('../../helpers/communities/hackertube')
   return { ...actual, starterSources: vi.fn(now => [hackerTubeSource(now)]) }
+})
+
+// The real helpers, which a test may add a shipped set to for one call
+vi.mock('../../helpers/communities/shippedSets', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    shippedSetsToApply: vi.fn(actual.shippedSetsToApply),
+    withShippedSetsApplied: vi.fn(actual.withShippedSetsApplied),
+  }
 })
 
 /** @param {number} now */
@@ -763,6 +774,26 @@ describe('the Communities store', () => {
 
       expect(settingsFor(state).communitiesSets.filter(set => set.id === 'shipped:video')).toEqual([renamed])
       expect(settingsFor(state).communitiesShippedSetsApplied).toEqual(SHIPPED_IDS)
+    })
+
+    it('names every shipped set, so that none is skipped for want of a name', () => {
+      expect(SHIPPED_SETS.map(set => set.id).filter(id => !Object.hasOwn(SHIPPED_SET_NAMES, id))).toEqual([])
+    })
+
+    it('skips a shipped set with no name alone, and makes the others', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const unnamed = { id: 'shipped:unnamed', sourceIds: [] }
+      const real = await vi.importActual('../../helpers/communities/shippedSets')
+      shippedSetsToApply.mockImplementationOnce(applied => [...real.shippedSetsToApply(applied), unnamed])
+      withShippedSetsApplied.mockImplementationOnce(applied => [...real.withShippedSetsApplied(applied), unnamed.id].sort())
+      const state = freshState()
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesSets.map(set => set.id)).toEqual(['shipped:video', 'shipped:music', 'shipped:documentaries', 'shipped:tech'])
+      expect(settingsFor(state).communitiesShippedSetsApplied).toEqual(SHIPPED_IDS)
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('shipped:unnamed'))
+      expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'set:shipped:video')
     })
 
     it('lists nothing as made when the sets cannot be written, and still opens', async () => {
