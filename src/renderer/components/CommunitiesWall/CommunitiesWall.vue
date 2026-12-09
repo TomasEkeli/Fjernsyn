@@ -6,18 +6,24 @@
       :class="{ withoutChips: !chipsShown }"
     >
       <div
-        v-if="chipsShown"
-        class="chipRow"
-        role="group"
-        :aria-label="$t('Communities.Sources Shown')"
+        v-if="sourceId === null"
+        class="stopColumn"
       >
-        <FtToggleChip
-          v-for="source in chips"
-          :key="source._id"
-          :label="source.name"
-          :pressed="shownSources.has(source._id)"
-          @toggle="toggleSource(source._id)"
-        />
+        <CommunitiesSetSwitcher />
+        <div
+          v-if="chipsShown"
+          class="chipRow"
+          role="group"
+          :aria-label="$t('Communities.Sources Shown')"
+        >
+          <FtToggleChip
+            v-for="source in chips"
+            :key="source._id"
+            :label="source.name"
+            :pressed="shownSources.has(source._id)"
+            @toggle="toggleSource(source._id)"
+          />
+        </div>
       </div>
       <div class="refreshCell">
         <FtRefreshWidget
@@ -118,6 +124,12 @@
       v-if="!ready || loading"
     />
     <p
+      v-else-if="setEmpty"
+      class="message"
+    >
+      {{ $t('Communities.Set Empty') }}
+    </p>
+    <p
       v-else-if="noSourceShown"
       class="message"
     >
@@ -168,6 +180,7 @@ import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 
 import AiChip from '../AiChip/AiChip.vue'
+import CommunitiesSetSwitcher from '../CommunitiesSetSwitcher/CommunitiesSetSwitcher.vue'
 import WallZoomChip from '../WallZoomChip/WallZoomChip.vue'
 import CommunitiesVoteBadge from '../CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import FtAutoLoadNextPageWrapper from '../FtAutoLoadNextPageWrapper.vue'
@@ -186,7 +199,8 @@ import { categoryAreas, categoryOf, withCategory } from '../../helpers/communiti
 import { HACKERTUBE_SOURCE_ID } from '../../helpers/communities/hackertube'
 import { shippedHackerTubeTaxonomy } from '../../helpers/communities/hackertubeBundle'
 import { communitySortOf, wallVideos } from '../../helpers/communities/shares'
-import { hiddenSourcesWith, shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
+import { shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
+import { activeStop, hiddenForStop, hiddenWithStop, sourceStops, stopSources } from '../../helpers/communities/sourceSets'
 import { aiIsShown, withAiPreference } from '../../helpers/aiShown'
 import { setWatchedShown, watchedIsShown, withWatchedPreference } from '../../helpers/watchedShown'
 import { THUMBNAIL_BADGE } from '../../helpers/thumbnailBadge'
@@ -218,15 +232,21 @@ import { KeyboardShortcuts } from '../../../constants'
  * channel.
  *
  * The control row is the subscriptions page's and Explore's. On Communities
- * it starts with a chip per followed source, saying whose videos are on the
- * wall (helpers/communities/sourceChips.js); a source's page has none, as it
- * is one source's wall. Then the refresh widget, which says how fresh the
+ * it starts with the switcher, which picks the stop the wall is on: All
+ * sources, a set, or a source in no set (helpers/communities/sourceSets.js).
+ * Under it is a chip per source under the stop, saying whose videos are on
+ * the wall (helpers/communities/sourceChips.js). Under All sources the chips
+ * are every followed source's, and are kept in `communitiesSourcesHidden`;
+ * under a set they are its members', each set keeping its own in
+ * `communitiesSetsHidden`, so that a source off in one set is on in another;
+ * under a single source there are none. A source's page has no switcher and
+ * no chips, as it is one source's wall. Then the refresh widget, which says how fresh the
  * wall is, or what is being done to it, the refresh or the crawl, with how
  * far along it is. At the far end the Watched and AI pills, the same
  * settings as on every wall that has them, and the order the wall is in:
  * upvotes, shared on community, video published or views, with a button
  * beside it that reverses it. Which shares count
- * for the order is which sources are shown: the chips' on Communities, the
+ * for the order is which sources are shown: the stop's and its chips' on Communities, the
  * source's own on its page (`communityValues` in helpers/communities/
  * shares.js). Last, on HackerTube's own page only, one of HackerTube's
  * categories, which leaves only the videos HackerTube put in it
@@ -288,25 +308,43 @@ const bundleFailed = computed(() => {
 })
 
 /**
- * The chips: one per source followed, by name
+ * The stop Communities is on: All sources, a set, or one source in no set.
+ * The switcher shows and changes it; the wall follows it.
+ *
+ * @type {import('vue').ComputedRef<import('../../helpers/communities/sourceSets').Stop>}
+ */
+const stop = computed(() => {
+  return activeStop(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesSets), store.getters.getCommunitiesActiveStop)
+})
+
+/**
+ * The sources the stop covers, followed ones only
  *
  * @type {import('vue').ComputedRef<import('../../helpers/communities/shares').Source[]>}
  */
-const chips = computed(() => sourcesByName(store.getters.getCommunitySources))
+const stopMembers = computed(() => stopSources(stop.value, store.getters.getCommunitySources, store.getters.getCommunitiesSets))
 
 /**
- * Whether the row has chips: on Communities, with any source followed; a
- * source's page is one source's wall, and has none
+ * The chips: one per source under the stop, by name
+ *
+ * @type {import('vue').ComputedRef<import('../../helpers/communities/shares').Source[]>}
+ */
+const chips = computed(() => sourcesByName(stopMembers.value))
+
+/**
+ * Whether the row has chips: on Communities, under a stop with sources; a
+ * source's page is one source's wall, and so is a single source stop, and
+ * neither has any
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
-const chipsShown = computed(() => props.sourceId === null && chips.value.length > 0)
+const chipsShown = computed(() => props.sourceId === null && stop.value.kind !== 'source' && chips.value.length > 0)
 
 /**
  * The sources whose shares count on this wall: the source's own on its page,
  * whatever its chip on Communities says; and on Communities every source
- * followed whose chip is on, so that a share of a source unfollowed while it
- * was being written never shows
+ * under the stop whose chip is on, so that a share of a source unfollowed
+ * while it was being written never shows
  *
  * @type {import('vue').ComputedRef<Set<string>>}
  */
@@ -315,29 +353,58 @@ const shownSources = computed(() => {
     return new Set([props.sourceId])
   }
 
-  return shownSourceIds(store.getters.getCommunitySources, store.getters.getCommunitiesSourcesHidden)
+  const hidden = hiddenForStop(stop.value, store.getters.getCommunitiesSourcesHidden, store.getters.getCommunitiesSetsHidden)
+
+  return shownSourceIds(stopMembers.value, hidden)
 })
 
 /**
+ * Turns a chip on or off in the list of the stop it is under: a set's own
+ * for a set, the All stop's for All sources
+ *
  * @param {string} sourceId
  */
 function toggleSource(sourceId) {
-  const hidden = store.getters.getCommunitiesSourcesHidden
-  store.dispatch('updateCommunitiesSourcesHidden', hiddenSourcesWith(hidden, sourceId, !shownSources.value.has(sourceId)))
-    .catch((error) => {
-      console.error(`Communities: could not keep the chip of ${sourceId}`, error)
-    })
+  const { sourcesHidden, setsHidden } = hiddenWithStop(
+    stop.value,
+    store.getters.getCommunitiesSourcesHidden,
+    store.getters.getCommunitiesSetsHidden,
+    sourceId,
+    !shownSources.value.has(sourceId),
+  )
+
+  let kept
+  if (stop.value.kind === 'set') {
+    kept = store.dispatch('updateCommunitiesSetsHidden', setsHidden)
+  } else if (stop.value.kind === 'all') {
+    kept = store.dispatch('updateCommunitiesSourcesHidden', sourcesHidden)
+  } else {
+    return
+  }
+
+  kept.catch((error) => {
+    console.error(`Communities: could not keep the chip of ${sourceId}`, error)
+  })
 }
 
 /**
- * Whether every chip is off on Communities, with sources followed, which
- * "nothing shared" would explain wrongly
+ * Whether every chip is off on Communities, with sources under the stop,
+ * which "nothing shared" would explain wrongly
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
 const noSourceShown = computed(() => {
-  return props.sourceId === null && store.getters.getCommunitySources.length > 0 && shownSources.value.size === 0
+  return props.sourceId === null && stopMembers.value.length > 0 && shownSources.value.size === 0
 })
+
+/**
+ * Whether the stop is a set none of whose sources is followed any more, which
+ * has no chip to switch on, so that "no source is shown" would send the
+ * reader looking for one
+ *
+ * @type {import('vue').ComputedRef<boolean>}
+ */
+const setEmpty = computed(() => props.sourceId === null && stop.value.kind === 'set' && stopMembers.value.length === 0)
 
 /**
  * The wall's order, kept as a setting, so that it is the same on Communities

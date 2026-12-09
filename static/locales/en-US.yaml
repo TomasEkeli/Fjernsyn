@@ -339,6 +339,20 @@ Communities:
   Sources Shown: Sources shown
   # Instead of the wall, when every source's chip is off
   No Sources Shown: No source is shown. Switch one on above.
+  # Instead of the wall, when the stop is a set and none of its sources is
+  # followed any more, so that there is no chip to switch on
+  Set Empty: This set has no followed source left. Edit it on the Sources page.
+  # The name of the first stop of the switcher above the chips, and of its
+  # list, the one that shows every followed source
+  All Sources: All sources
+  # The title of the list of stops the switcher opens
+  Stop Select: Stop Select
+  # The titles of the triangles either side of the switcher, which zap to the
+  # stop before or after the one shown. {stop} is that stop's name
+  'Previous Stop: {stop}': 'Previous stop: {stop}'
+  'Next Stop: {stop}': 'Next stop: {stop}'
+  # The title of the switcher's button, which opens the list of stops
+  Toggle Stop List: Toggle Stop List
   # Beside the select choosing the wall's order
   Sort By: Sort by
   # The wall's orders, each the most or the newest first

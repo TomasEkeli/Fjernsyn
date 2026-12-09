@@ -1,0 +1,151 @@
+.setSwitcher {
+  position: relative;
+}
+
+/* The triangles and the button in a row, with the active stop's name in a row
+of its own under all three */
+.switcher {
+  display: grid;
+  grid-template-areas:
+    'previous button next'
+    'name name name';
+  place-items: center;
+  gap: 2px 3px;
+  line-height: 1.2;
+}
+
+.zapButton.previous {
+  grid-area: previous;
+}
+
+.stopButton {
+  grid-area: button;
+  align-items: center;
+  background-color: var(--card-bg-color);
+  border: 1px solid var(--tertiary-text-color);
+  border-radius: 8px;
+  color: var(--primary-text-color);
+  cursor: pointer;
+  display: flex;
+  inline-size: 40px;
+  block-size: 40px;
+  justify-content: center;
+}
+
+.stopButton:hover {
+  box-shadow: 0 0 0 2px var(--side-nav-hover-color);
+}
+
+.zapButton.next {
+  grid-area: next;
+}
+
+/* As wide as the triangles and button together, but never wider: a zero size
+with a full minimum keeps a long name from widening the columns, and it is cut
+short instead, the whole name being in its title. */
+.activeStopName {
+  grid-area: name;
+  inline-size: 0;
+  min-inline-size: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--primary-text-color);
+  user-select: none;
+}
+
+/* The zapping triangles, faded until the pointer or focus is on them. The
+triangle is the button's ::before, cut out by a clip path. */
+.zapButton {
+  inline-size: 19px;
+  block-size: 34px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--primary-text-color);
+  opacity: 0.55;
+  transition: opacity 0.15s ease-out;
+}
+
+.zapButton::before {
+  content: '';
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background-color: currentcolor;
+}
+
+.zapButton.previous::before {
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.zapButton.next::before {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* Previous sits at the inline start, so in right-to-left it is on the right
+and should point that way */
+.zapButton:dir(rtl)::before {
+  transform: scaleX(-1);
+}
+
+.zapButton:hover,
+.zapButton:focus-visible {
+  opacity: 1;
+}
+
+.zapButton:active::before {
+  scale: 0.85;
+}
+
+.stopList {
+  display: inline;
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 10;
+  min-inline-size: 250px;
+  block-size: auto;
+  padding: 5px;
+  background-color: var(--card-bg-color);
+  box-shadow: 0 0 4px var(--scrollbar-color-hover);
+}
+
+.stopListTitle {
+  margin-block: 5px;
+  margin-inline: 10px;
+}
+
+.stopWrapper {
+  block-size: auto;
+  overflow-block: auto;
+  max-block-size: calc(90vb - 200px);
+}
+
+.stop {
+  cursor: pointer;
+  block-size: 40px;
+  transition: background 0.2s ease-out;
+}
+
+.stop:hover {
+  background-color: var(--side-nav-hover-color);
+  color: var(--side-nav-hover-text-color);
+  transition: background 0.2s ease-in;
+}
+
+.stop[aria-selected='true'] {
+  font-weight: bold;
+}
+
+.stopName {
+  display: flex;
+  align-items: center;
+  block-size: 40px;
+  margin: 0;
+  padding-inline: 10px;
+}

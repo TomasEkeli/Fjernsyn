@@ -10,16 +10,25 @@
 }
 
 /* The control row is the subscriptions page's (chipRow.css); on a source's
-   page, or with nothing followed, there are no chips, so the refresh takes
-   the first column and the pills and the sort the rest, to the far end */
-.controlRow.withoutChips {
+   page there is no switcher and no chips, so the refresh takes the first
+   column and the pills and the sort the rest, to the far end */
+.controlRow.withoutChips:not(:has(> .stopColumn)) {
   grid-template-columns: auto 1fr;
 }
 
 @media only screen and (width <= 680px) {
-  .controlRow.withoutChips {
+  .controlRow.withoutChips:not(:has(> .stopColumn)) {
     grid-template-columns: 1fr;
   }
+}
+
+/* The switcher above the chips, in the first column; the chips are the same
+   row as ever and wrap within it */
+.stopColumn {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 /* Once there is a grid the card is full bleed, its 16px padding gone
