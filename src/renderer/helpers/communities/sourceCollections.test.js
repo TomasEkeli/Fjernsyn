@@ -14,7 +14,6 @@ describe('readCollections', () => {
     expect(readCollections(collections)).toEqual(collections)
   })
 
-  // Dropping it here would delete the reader's collection at the next write
   it('keeps a collection whose id the settings store could not hold as a field name', () => {
     const collections = [
       { id: 'a.b', name: 'Dot', sourceIds: ['a'] },
@@ -76,7 +75,6 @@ describe('neighbourStop', () => {
     expect(neighbour('', -1, [], [])).toBeUndefined()
   })
 
-  // The active stop is then All sources, as the wall shows it, so a step is from there
   it('steps from all sources when the setting names a stop that is gone', () => {
     expect(neighbour('collection:deleted', 1)).toBe('collection:s1')
     expect(neighbour('source:gone', -1)).toBe('source:c')

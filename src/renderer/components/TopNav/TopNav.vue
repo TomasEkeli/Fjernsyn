@@ -256,7 +256,7 @@
         <LayerSearchPill />
       </div>
     </div>
-    <!-- Fjernsyn: Communities has no profiles, so its collections take the profile selector's slot -->
+    <!-- Fjernsyn: Communities has no profiles -->
     <CommunitiesCollectionSwitcher
       v-if="inCommunities"
       class="side profiles"
@@ -303,8 +303,7 @@ const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 
-// The Sources page edits the collections but is not a wall they filter, and
-// keeps the profile selector like any page outside Communities
+// not the Sources page: it edits collections but filters nothing
 const COMMUNITIES_ROUTE_NAMES = ['communities', 'communitySource']
 
 /** @type {import('vue').ComputedRef<boolean>} */

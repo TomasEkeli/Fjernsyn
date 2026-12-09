@@ -73,11 +73,9 @@ export function sourcesByName(sources) {
 }
 
 /**
- * The followed source a step away from the one a source's page is on, by name,
- * wrapping at the ends. The one answer to which source is next, for the keys
- * on that page and for the top bar's switcher, so that the two cannot differ.
+ * Shared by the keys on a source's page and the top bar switcher, so they cannot differ.
  *
- * @param {readonly Source[]} sources the sources followed
+ * @param {readonly Source[]} sources
  * @param {string} activeId
  * @param {1 | -1} step
  * @returns {Source | undefined} undefined when there is nowhere else to go
@@ -87,8 +85,6 @@ export function neighbourSource(sources, activeId, step) {
 }
 
 /**
- * Where a source's page is, as the router is given it.
- *
  * @param {string} sourceId
  */
 export function sourcePageLocation(sourceId) {

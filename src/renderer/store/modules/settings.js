@@ -436,23 +436,13 @@ const state = {
   // with its chip on. Only what is shown: every source is fetched whatever
   // these say.
   communitiesSourcesHidden: [],
-  // The named collections of sources, `{ id, name, sourceIds }` each, in the order
-  // they are kept (helpers/communities/sourceCollections.js). Each is a stop of the
-  // Communities switcher. Goes in a backup with the followed sources.
+  // `{ id, name, sourceIds }` each, in order
   communitiesCollections: [],
-  // The stop Communities is on: '' for All sources, `collection:<id>` or
-  // `source:<id>` (helpers/communities/sourceCollections.js). Machine bound, as it
-  // changes on every zap and two machines have no reason to share a position.
+  // '' for All sources, else `collection:<id>` or `source:<id>`. Machine bound: it changes on every zap
   communitiesActiveStop: '',
-  // The sources whose chips are off under each collection, by collection id, then source id
-  // (helpers/communities/sourceCollections.js). As `communitiesSourcesHidden`, but
-  // for the collections: each keeps its own, so a source off in one collection stays on in
-  // another.
+  // Off chips by collection id, then source id
   communitiesCollectionsHidden: {},
-  // The ids of the collections shipped with the app that were offered already
-  // (helpers/communities/shippedCollections.js), so that each is added once per
-  // installation and one deleted stays deleted, while a shipped collection added
-  // later still reaches an installation that has the others.
+  // Shipped collection ids already offered, so a deleted one stays deleted
   communitiesShippedCollectionsApplied: [],
   // The order of the communities walls: 'votes', 'shared', 'published' or
   // 'views' (helpers/communities/shares.js, COMMUNITY_SORTS)

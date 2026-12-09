@@ -364,7 +364,6 @@ describe('a source\'s page', () => {
     const ZED = { _id: 'lemmy:zed@zed.example', kind: 'lemmy', url: 'https://zed.example/c/zed', name: 'zed@zed.example' }
 
     beforeEach(() => {
-      // Not in name order, which is the order the keys step in
       store.setGetter('getCommunitySources', [ZED, MEALTIME, HACKERTUBE])
     })
 
@@ -390,8 +389,7 @@ describe('a source\'s page', () => {
       expect(sourceId(router)).toBe(ZED._id)
     })
 
-    // The top bar's switcher does the same from the same state (TopNav.test.js), and the
-    // two are meant to agree: a change to either call site should fail one of them
+    // Mirrors TopNav.test.js: a change to either call site should fail one of them
     it('steps from the edge it is stepped towards when the source in the route is no longer followed', async () => {
       const { router } = await openSourcePage('lemmy:gone@lemmy.example')
 

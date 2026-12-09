@@ -225,24 +225,16 @@ import { KeyboardShortcuts } from '../../../constants'
  * they come in, the cards show duration, views and date, and link to their
  * channel.
  *
- * The stop the wall is on, All sources, a collection, or a source in no
- * collection (helpers/communities/sourceCollections.js), is picked by the
- * switcher in the top bar, in the profile selector's place, not here.
- *
  * The control row is the subscriptions page's and Explore's. On Communities
- * it starts with a chip per source under the stop, saying whose videos are on
- * the wall (helpers/communities/sourceChips.js). Under All sources the chips
- * are every followed source's, and are kept in `communitiesSourcesHidden`;
- * under a collection they are its members', each collection keeping its own in
- * `communitiesCollectionsHidden`, so that a source off in one collection is on in another;
- * under a single source there are none. A source's page has no chips, as it
- * is one source's wall. Then the refresh widget, which says
- * how fresh the wall is, or what is being done to it, the refresh or the
- * crawl, with how far along it is. At the far end the Watched and AI pills,
- * the same settings as on every wall that has them, and the order the wall
- * is in: upvotes, shared on community, video published or views, with a
- * button beside it that reverses it. Which shares count for the order is
- * which sources are shown: the stop's and its chips' on Communities, the
+ * it starts with a chip per source under the stop, saying whose videos are on the
+ * wall (helpers/communities/sourceChips.js); a source's page has none, as it
+ * is one source's wall. Then the refresh widget, which says how fresh the
+ * wall is, or what is being done to it, the refresh or the crawl, with how
+ * far along it is. At the far end the Watched and AI pills, the same
+ * settings as on every wall that has them, and the order the wall is in:
+ * upvotes, shared on community, video published or views, with a button
+ * beside it that reverses it. Which shares count
+ * for the order is which sources are shown: the chips' on Communities, the
  * source's own on its page (`communityValues` in helpers/communities/
  * shares.js). Last, on HackerTube's own page only, one of HackerTube's
  * categories, which leaves only the videos HackerTube put in it
@@ -304,9 +296,6 @@ const bundleFailed = computed(() => {
 })
 
 /**
- * The stop Communities is on: All sources, a collection, or one source in no collection.
- * The switcher shows and changes it; the wall follows it.
- *
  * @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop>}
  */
 const stop = computed(() => {
@@ -314,8 +303,6 @@ const stop = computed(() => {
 })
 
 /**
- * The sources the stop covers, followed ones only
- *
  * @type {import('vue').ComputedRef<import('../../helpers/communities/shares').Source[]>}
  */
 const stopMembers = computed(() => stopSources(stop.value, store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
@@ -328,9 +315,7 @@ const stopMembers = computed(() => stopSources(stop.value, store.getters.getComm
 const chips = computed(() => sourcesByName(stopMembers.value))
 
 /**
- * Whether the row has chips: on Communities, under a stop with sources; a
- * source's page is one source's wall, and so is a single source stop, and
- * neither has any
+ * Whether the row has chips: none on a source's page or under a single source stop
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
@@ -355,9 +340,6 @@ const shownSources = computed(() => {
 })
 
 /**
- * Turns a chip on or off in the list of the stop it is under: a collection's own
- * for a collection, the All stop's for All sources
- *
  * @param {string} sourceId
  */
 function toggleSource(sourceId) {
@@ -384,8 +366,8 @@ function toggleSource(sourceId) {
 }
 
 /**
- * Whether every chip is off on Communities, with sources under the stop,
- * which "nothing shared" would explain wrongly
+ * Whether every chip is off on Communities, with sources under the stop, which
+ * "nothing shared" would explain wrongly
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
@@ -393,13 +375,7 @@ const noSourceShown = computed(() => {
   return props.sourceId === null && stopMembers.value.length > 0 && shownSources.value.size === 0
 })
 
-/**
- * Whether the stop is a collection none of whose sources is followed any more, which
- * has no chip to switch on, so that "no source is shown" would send the
- * reader looking for one
- *
- * @type {import('vue').ComputedRef<boolean>}
- */
+/** @type {import('vue').ComputedRef<boolean>} no chip to switch on, so "no source is shown" would mislead */
 const collectionEmpty = computed(() => props.sourceId === null && stop.value.kind === 'collection' && stopMembers.value.length === 0)
 
 /**
@@ -659,12 +635,7 @@ function refresh() {
 }
 
 /**
- * Ctrl+Right and Ctrl+Left zap to the next and previous stop, as the
- * switcher's triangles do. Only on Communities: a source's page has no stops,
- * and steps between sources instead (views/CommunitySource). Not while a
- * field or a select has focus, where Ctrl with an arrow is the control's own,
- * nor under a prompt. A held key is kept from scrolling the page, and zaps
- * once.
+ * Ctrl+Left and Ctrl+Right. A source's page steps between sources instead (views/CommunitySource).
  *
  * @param {KeyboardEvent} event
  * @param {1 | -1} step
@@ -693,8 +664,7 @@ function zapStop(event, step) {
 }
 
 /**
- * R and F5 refresh, as on the subscriptions page and Explore, and Ctrl with
- * the arrows zaps between stops
+ * R and F5 refresh, as on the subscriptions page and Explore
  *
  * @param {KeyboardEvent} event
  */

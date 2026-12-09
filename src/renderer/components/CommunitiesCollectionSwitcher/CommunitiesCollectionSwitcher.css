@@ -1,6 +1,4 @@
-/* The triangles and the button in a row, with the active stop's name in a row
-of its own under all three. The bar's line height of 60px would otherwise make
-the name as tall as the bar. */
+/* The bar's 60px line height would make the name row as tall as the bar */
 .switcher {
   display: grid;
   grid-template-areas:
@@ -37,9 +35,7 @@ the name as tall as the bar. */
   grid-area: next;
 }
 
-/* As wide as the triangles and button together, but never wider: a zero size
-with a full minimum keeps a long name from widening the columns, and it is cut
-short instead, the whole name being in its title. */
+/* Zero size with a full minimum keeps a long name from widening the columns */
 .activeStopName {
   grid-area: name;
   inline-size: 0;
@@ -57,8 +53,6 @@ short instead, the whole name being in its title. */
   color: var(--text-with-main-color);
 }
 
-/* The zapping triangles, faded until the pointer or focus is on them. The
-triangle is the button's ::before, cut out by a clip path. */
 .zapButton {
   inline-size: 19px;
   block-size: 34px;
@@ -92,8 +86,7 @@ triangle is the button's ::before, cut out by a clip path. */
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
-/* Previous sits at the inline start, so in right-to-left it is on the right
-and should point that way */
+/* Previous is on the right in rtl, so flip it */
 .zapButton:dir(rtl)::before {
   transform: scaleX(-1);
 }
@@ -107,9 +100,7 @@ and should point that way */
   scale: 0.85;
 }
 
-/* Anchored to the bar, below it and at its trailing edge, as the profile list
-is: the widget sits at the trailing edge, and a list opening from its own start
-would run off the window. The bar's line height is reset for what is inside. */
+/* Opens from the trailing edge, or it would run off the window */
 .stopList {
   display: inline;
   position: absolute;

@@ -82,7 +82,7 @@ function share(index, votes) {
 /**
  * @param {object} [options]
  * @param {import('vue').Component | true} [options.list] what stands in for the wall's list
- * @param {Element} [options.attachTo] for a test that moves focus, which jsdom does only in the document
+ * @param {Element} [options.attachTo]
  */
 function mountCommunities({ list = true, attachTo } = {}) {
   return mountWithApp(Communities, {
@@ -522,7 +522,6 @@ describe('Communities', () => {
         return mountCommunities()
       }
 
-      // The ring: All sources, the collection Music, and Beta, the source in no collection
       const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
 
       it('shows only the active collection\'s sources as pills', async () => {
@@ -555,7 +554,6 @@ describe('Communities', () => {
         await flushPromises()
         store.dispatched.length = 0
 
-        // From All sources, the first stop: forward to the second, back to the last
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', ctrlKey: true }))
         await flushPromises()
@@ -571,7 +569,6 @@ describe('Communities', () => {
         await flushPromises()
         store.dispatched.length = 0
 
-        // Held down: kept from scrolling the page, and no step
         const held = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, repeat: true, cancelable: true })
         document.dispatchEvent(held)
         expect(held.defaultPrevented).toBe(true)

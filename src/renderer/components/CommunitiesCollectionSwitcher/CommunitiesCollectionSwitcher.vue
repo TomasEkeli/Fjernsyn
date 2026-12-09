@@ -98,21 +98,8 @@ import { sourcesByName, neighbourSource, sourcePageLocation } from '../../helper
 import { activeStop, neighbourStop, sourceStops } from '../../helpers/communities/sourceCollections'
 
 /**
- * The switcher of Communities, in the top bar where the profile selector sits
- * elsewhere. Shaped after FtProfileSelector, a triangle either side of the
- * button that opens the list and the active item's name beneath, but its own
- * component: the items are not profiles, and have no colour or picture.
- *
- * It steps whatever the page is filtered by, as ctrl+left and ctrl+right do.
- * On Communities that is a collection: the ring is All sources, each
- * collection, then each source in none (helpers/communities/sourceCollections.js),
- * and the choice is kept in the `communitiesActiveStop` setting. On a source's
- * page it is that source: the ring is the followed sources by name, the active
- * one is the source in the route, and a choice goes to that source's page,
- * where the keys there go too (helpers/communities/sourceChips.js,
- * `neighbourSource`). Each ring has one answer to which item is next, shared
- * with the keys of its page (`neighbourStop` for the collection ring). With one item on the ring there is nowhere to zap, and
- * no triangles.
+ * Steps the collection ring on Communities, and the followed sources on a source's page.
+ * Next-item logic is shared with the keys of each page.
  */
 
 const { t } = useI18n()
@@ -130,10 +117,6 @@ const onSourcePage = computed(() => route.name === 'communitySource')
 const collectionStops = computed(() => sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
 
 /**
- * What the list shows and the triangles step through. The sources on a
- * source's page are not stops of the collection ring, but have the same
- * `_id` and `name` the list and the triangles need.
- *
  * @type {import('vue').ComputedRef<{ _id: string, kind?: string, name: string }[]>}
  */
 const stops = computed(() => onSourcePage.value
@@ -171,7 +154,6 @@ const nextStopTitle = computed(() => nextStop.value
   ? t('Communities.Next Stop: {stop}', { stop: stopName(nextStop.value) })
   : '')
 
-// A source's page whose source is no longer followed has no name to show
 const listButtonTitle = computed(() => onSourcePage.value
   ? t('Communities.Toggle Source List')
   : t('Communities.Toggle Stop List'))
@@ -201,7 +183,7 @@ function toggleStopList() {
   stopListShown.value = !stopListShown.value
 
   if (stopListShown.value) {
-    // wait until the list is visible, then focus it so that it hides when it loses focus
+    // focus once visible, so it hides on focus loss
     nextTick(() => {
       stopListRef.value?.$el?.focus()
     })
@@ -226,7 +208,6 @@ const listButton = useTemplateRef('listButton')
 
 function handleStopListEscape() {
   listButton.value?.focus()
-  // handleStopListFocusOut will hide the list for us
 }
 
 /**

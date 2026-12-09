@@ -1,34 +1,10 @@
 /**
- * The stops of the Communities switcher: what the wall is filtered by.
+ * Stops of the Communities switcher: All, each collection, then each followed source in no collection.
+ * A stop's `_id` is what `communitiesActiveStop` stores. Pure: the caller reads and writes settings.
  *
- * The ring is All sources, then each collection in the order they are stored, then
- * each followed source that is in no collection, by name. The collections come first
- * because they are what a reader reaches for. The loose sources come last so
- * that a newly followed source, which is in no collection, still has a stop to be
- * seen on. A source in a collection has no stop of its own: it is reached through
- * the collection, and a ring with every source twice is a ring too long to zap.
- *
- * A stop is `{ _id, kind, name }` so that `neighbourProfile` can step the
- * ring unchanged, and its `_id` is exactly what the `communitiesActiveStop`
- * setting stores. The All stop's `name` is the message key `all`, which the
- * components translate: this module never does.
- *
- * Each collection keeps its own pill states (`communitiesCollectionsHidden`), as the All
- * stop keeps `communitiesSourcesHidden`, so a source switched off in one collection
- * stays on in another. The list arithmetic is `sourceChips.js`'s.
- *
- * A collection id is a random UUID or a `shipped:` name, never built from a collection's
- * name or a source's host: it is a field name in `communitiesCollectionsHidden`, and
- * nedb refuses one with a dot in it or a dollar sign first. A collection whose id
- * the settings store cannot hold so keeps working, but its pills do not
- * persist: the settings updater swallows the error, so a console line is all
- * there is to show for it. Only a hand edited file or a corrupted backup can
- * bring one, and `readCollections` keeps the collection all the same.
- *
- * Settings can hold anything, a restored backup included, so every value read
- * from them is checked before it is trusted.
- *
- * Pure: the settings are read and written by the caller.
+ * Collection ids must never contain a dot or start with a dollar sign: they are field names in
+ * `communitiesCollectionsHidden` and nedb refuses those. The settings updater swallows the error,
+ * so the pills just stop persisting.
  */
 
 import { neighbourProfile } from '../profileZapping'
@@ -56,14 +32,9 @@ function stringList(value) {
 }
 
 /**
- * How a caller turns the stored `communitiesCollections` value into collections it can
- * trust, whatever a restored backup put there: anything that is not a collection is
- * left out, and so is any collection whose id an earlier one already took, since two
- * stops cannot share an `_id`. A collection is kept whatever its id: dropping one
- * here would delete it from the setting at the next write. A collection keeps every
- * source id it lists, followed or not.
+ * Keeps a collection whatever its id, or the next write would delete it from the setting.
  *
- * @param {unknown} collections the setting as stored
+ * @param {unknown} collections
  * @returns {SourceCollection[]}
  */
 export function readCollections(collections) {
@@ -91,8 +62,6 @@ export function readCollections(collections) {
 }
 
 /**
- * The map of collection id to its switched off sources, as stored.
- *
  * @param {unknown} collectionsHidden
  * @returns {Record<string, string[]>}
  */
@@ -114,10 +83,8 @@ function hiddenOf(map, collectionId) {
 }
 
 /**
- * The ring of stops.
- *
- * @param {readonly Source[]} sources the sources followed
- * @param {unknown} collections the `communitiesCollections` setting as stored
+ * @param {readonly Source[]} sources
+ * @param {unknown} collections
  * @returns {Stop[]}
  */
 export function sourceStops(sources, collections) {
@@ -126,18 +93,15 @@ export function sourceStops(sources, collections) {
   const loose = sourcesByName(sources.filter(source => !inACollection.has(source._id)))
 
   return [
-    { _id: ALL_STOP_ID, kind: 'all', name: 'all' },
+    { _id: ALL_STOP_ID, kind: 'all', name: 'all' }, // a message key, translated by the components
     ...valid.map(collection => ({ _id: `${COLLECTION_PREFIX}${collection.id}`, kind: 'collection', name: collection.name, collectionId: collection.id })),
     ...loose.map(source => ({ _id: `${SOURCE_PREFIX}${source._id}`, kind: 'source', name: source.name, sourceId: source._id })),
   ]
 }
 
 /**
- * The stop the setting names, or the All stop when it names nothing in the
- * ring: a collection deleted, a source unfollowed or put into a collection since.
- *
  * @param {readonly Stop[]} stops
- * @param {unknown} stored the `communitiesActiveStop` setting as stored
+ * @param {unknown} stored
  * @returns {Stop}
  */
 export function activeStop(stops, stored) {
@@ -145,14 +109,11 @@ export function activeStop(stops, stored) {
 }
 
 /**
- * The stop a step away from the active one on the ring, wrapping at the ends. The
- * one answer to which stop is next, for the keys on Communities and for the top
- * bar's switcher, so that the two cannot differ. A setting that names nothing in
- * the ring is the All stop, as `activeStop` has it.
+ * Shared by the Communities keys and the top bar switcher, so they cannot differ.
  *
- * @param {readonly Source[]} sources the sources followed
- * @param {unknown} collections the `communitiesCollections` setting as stored
- * @param {unknown} stored the `communitiesActiveStop` setting as stored
+ * @param {readonly Source[]} sources
+ * @param {unknown} collections
+ * @param {unknown} stored
  * @param {1 | -1} step
  * @returns {Stop | undefined} undefined when there is nowhere else to go
  */
@@ -163,11 +124,9 @@ export function neighbourStop(sources, collections, stored, step) {
 }
 
 /**
- * The followed sources a stop covers, in the order given.
- *
  * @param {Stop} stop
- * @param {readonly Source[]} sources the sources followed
- * @param {unknown} collections the `communitiesCollections` setting as stored
+ * @param {readonly Source[]} sources
+ * @param {unknown} collections
  * @returns {Source[]}
  */
 export function stopSources(stop, sources, collections) {
@@ -185,12 +144,9 @@ export function stopSources(stop, sources, collections) {
 }
 
 /**
- * The sources switched off under a stop. A source stop has no pills, so none
- * are off.
- *
  * @param {Stop} stop
- * @param {unknown} sourcesHidden the `communitiesSourcesHidden` setting as stored
- * @param {unknown} collectionsHidden the `communitiesCollectionsHidden` setting as stored
+ * @param {unknown} sourcesHidden
+ * @param {unknown} collectionsHidden
  * @returns {readonly string[]}
  */
 export function hiddenForStop(stop, sourcesHidden, collectionsHidden) {
@@ -202,9 +158,6 @@ export function hiddenForStop(stop, sourcesHidden, collectionsHidden) {
 }
 
 /**
- * Both hidden settings once a pill is turned on or off under a stop. Only the
- * list of that stop changes, and a source stop has no pills, so changes none.
- *
  * @param {Stop} stop
  * @param {unknown} sourcesHidden
  * @param {unknown} collectionsHidden
@@ -231,10 +184,7 @@ export function hiddenWithStop(stop, sourcesHidden, collectionsHidden, sourceId,
 }
 
 /**
- * The collections once a source is unfollowed: it leaves every one. A collection left empty
- * stays, so that it can be edited or deleted.
- *
- * @param {unknown} collections the `communitiesCollections` setting as stored
+ * @param {unknown} collections
  * @param {string} sourceId
  * @returns {SourceCollection[]}
  */
@@ -243,12 +193,8 @@ export function collectionsWithout(collections, sourceId) {
 }
 
 /**
- * Every collection's switched off list cut to the members the collection still has, so that
- * no collection keeps an off state for a source it no longer lists. The entry of a
- * collection that is gone is dropped.
- *
- * @param {unknown} collectionsHidden the `communitiesCollectionsHidden` setting as stored
- * @param {unknown} collections the `communitiesCollections` setting as stored
+ * @param {unknown} collectionsHidden
+ * @param {unknown} collections
  * @returns {Record<string, string[]>}
  */
 export function collectionsHiddenForMembers(collectionsHidden, collections) {

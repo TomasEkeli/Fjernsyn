@@ -113,11 +113,6 @@ const source = computed(() => {
 })
 
 /**
- * Ctrl+Right and Ctrl+Left go to the next and previous followed source, by
- * name as the Sources page lists them, wrapping at the ends. The wall on this
- * page has no stops to zap between, so the keys step sources instead, as the
- * top bar's switcher does here (components/CommunitiesCollectionSwitcher).
- *
  * @param {KeyboardEvent} event
  */
 function keyboardShortcutHandler(event) {
@@ -128,7 +123,6 @@ function keyboardShortcutHandler(event) {
   const step = zapStepForKey(event)
   if (step === 0) { return }
 
-  // Ctrl with an arrow is a select's own, and a prompt's to keep
   const target = event.target
   if (target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
@@ -139,7 +133,6 @@ function keyboardShortcutHandler(event) {
     return
   }
 
-  // A held key is kept from scrolling the page, and steps once
   event.preventDefault()
 
   if (event.repeat) { return }

@@ -76,8 +76,8 @@ const STUBS = {
 
 /**
  * @param {object} [options]
- * @param {string} [options.path] the page the bar is on
- * @param {Element} [options.attachTo] for a test that moves focus, which jsdom does only in the document
+ * @param {string} [options.path]
+ * @param {Element} [options.attachTo]
  */
 async function mountTopNav({ path = '/subscriptions', attachTo } = {}) {
   const router = createTestRouter([
@@ -108,7 +108,6 @@ beforeEach(() => {
     getNavigationHistory: vi.fn(async () => [{ label: '', active: true }]),
     handleUpdateSearchInputText: vi.fn(),
   }
-  // The bar reads it whenever the route changes, which a switcher's pick makes it do
   window.navigation = { canGoBack: false, canGoForward: false }
   store.dispatched.length = 0
   store.setGetter('getEnablePeerTube', false)
@@ -352,12 +351,9 @@ describe('the search bar, searching on the layer\'s search page', () => {
   })
 })
 
-// Communities has no profiles, so the switcher of its collections stands in
-// the profile selector's place there and nowhere else
 describe('the collection switcher', () => {
   const ALPHA = { _id: 'a', kind: 'lemmy', name: 'Alpha' }
   const BETA = { _id: 'b', kind: 'lemmy', name: 'Beta' }
-  // The ring: All sources, the collection Music, and Beta, the source in no collection
   const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
 
   /** @type {import('@vue/test-utils').VueWrapper[]} */
@@ -458,14 +454,12 @@ describe('the collection switcher', () => {
     const wrapper = await mountOn()
     store.dispatched.length = 0
 
-    // From All sources, the first stop: back to the last, forward to the second
     await wrapper.find('.zapButton.previous').trigger('click')
     await wrapper.find('.zapButton.next').trigger('click')
 
     store.setGetter('getCommunitiesActiveStop', 'source:b')
     await flushPromises()
 
-    // From the last stop: forward to the first, All sources, whose id is ''
     await wrapper.find('.zapButton.next').trigger('click')
 
     expect(store.dispatched).toEqual([
@@ -475,13 +469,10 @@ describe('the collection switcher', () => {
     ])
   })
 
-  // A source's page is filtered by its source, so the same widget steps
-  // sources there, as the keys on that page do
   describe('on a source\'s page', () => {
     const CAROL = { _id: 'c', kind: 'lemmy', name: 'carol@b.example' }
 
     beforeEach(() => {
-      // Stored out of name order, and with a collection that must not matter
       store.setGetter('getCommunitySources', [CAROL, BETA, ALPHA])
     })
 
@@ -518,8 +509,7 @@ describe('the collection switcher', () => {
       expect(store.dispatched.some(call => call.type === 'updateCommunitiesActiveStop')).toBe(false)
     })
 
-    // The keys on that page do the same from the same state (CommunitySource.test.js), and the
-    // two are meant to agree: a change to either call site should fail one of them
+    // Mirrors CommunitySource.test.js: a change to either call site should fail one of them
     it('shows no name and steps from the edge it is stepped towards when the source in the route is no longer followed', async () => {
       const wrapper = await mountOn('/sources/gone')
       const router = wrapper.vm.$router
@@ -543,13 +533,11 @@ describe('the collection switcher', () => {
       const router = wrapper.vm.$router
       const sourceId = () => router.currentRoute.value.params.sourceId
 
-      // From the first by name: back to the last
       await wrapper.find('.zapButton.previous').trigger('click')
       await flushPromises()
       expect(sourceId()).toBe('c')
       expect(wrapper.find('.activeStopName').text()).toBe('carol@b.example')
 
-      // From the last: forward to the first, then on to the second
       await wrapper.find('.zapButton.next').trigger('click')
       await flushPromises()
       expect(sourceId()).toBe('a')

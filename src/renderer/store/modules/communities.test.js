@@ -39,7 +39,6 @@ vi.mock('../../helpers/communities/hackertubeBundle', () => ({
   fetchHackerTubeBundle: vi.fn(),
 }))
 
-// A shipped collection's name is its key, as in the other store tests
 vi.mock('../../i18n/index', () => ({ default: { global: { t: key => key } } }))
 
 // The starter set is HackerTube alone, but where a test follows more
@@ -49,7 +48,6 @@ vi.mock('../../helpers/communities/starterSet', async (importOriginal) => {
   return { ...actual, starterSources: vi.fn(now => [hackerTubeSource(now)]) }
 })
 
-// The real helpers, which a test may add a shipped collection to for one call
 vi.mock('../../helpers/communities/shippedCollections', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -102,11 +100,9 @@ const updateStarterSourcesOffered = vi.fn(async (settings, value) => { settings.
 /** Likewise, for the sources whose chips are off */
 const updateSourcesHidden = vi.fn(async (settings, value) => { settings.communitiesSourcesHidden = value })
 
-/** Likewise, for the collections and the sources off under each */
 const updateCollections = vi.fn(async (settings, value) => { settings.communitiesCollections = value })
 const updateCollectionsHidden = vi.fn(async (settings, value) => { settings.communitiesCollectionsHidden = value })
 
-/** Likewise, for the shipped collections made, and the stop the wall is on */
 const updateShippedCollectionsApplied = vi.fn(async (settings, value) => { settings.communitiesShippedCollectionsApplied = value })
 const updateActiveStop = vi.fn(async (settings, value) => { settings.communitiesActiveStop = value })
 
@@ -713,7 +709,6 @@ describe('the Communities store', () => {
     const SHIPPED_IDS = ['shipped:documentaries', 'shipped:music', 'shipped:tech', 'shipped:video']
     const EXISTING = { id: 's1', name: 'Mine', sourceIds: ['lemmy:mine@example.org'] }
 
-    /** The test starter set is HackerTube alone, which is in Tech, so a video starter is followed by hand */
     function followVideoStarter(state) {
       state.communitySources['lemmy:mealtimevideos@lemmy.cafe'] = { _id: 'lemmy:mealtimevideos@lemmy.cafe', kind: 'lemmy', followedAt: 1 }
     }
@@ -806,8 +801,7 @@ describe('the Communities store', () => {
       expect(SHIPPED_COLLECTIONS.map(collection => collection.id).filter(id => !Object.hasOwn(SHIPPED_COLLECTION_NAMES, id))).toEqual([])
     })
 
-    // The name is resolved once and stored as plain text, so a key with no
-    // string behind it would be stored as the key itself and never repaired
+    // names are stored as plain text, so a missing string would be stored as the key
     it('has a string in the English locale behind the name key of every shipped collection', () => {
       const messages = loadEnUSMessages()
 

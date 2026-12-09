@@ -237,14 +237,7 @@ import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileW
  *
  * Each source opens its own page (`views/CommunitySource`).
  *
- * Above the list are the collections: named groups of the followed sources, which
- * the switcher on Communities reads as stops (`helpers/communities/sourceCollections.js`).
- * A collection is made by typing a name, renamed, given its members by ticking
- * sources, and deleted after a prompt. A source can be in several collections, and a
- * collection can hold none. A blank name is refused. Unfollowing a source takes it
- * out of every collection, in the store. Each collection keeps its own pill states, so a
- * membership write cuts them to the members left, and deleting a collection drops
- * its entry and puts Communities back on All sources if it was on that collection.
+ * Unfollowing a source removes it from every collection, in the store.
  *
  * The followed sources export as an OPML file, and an OPML file imports,
  * following every source in it a kind recognises and is not followed
@@ -445,45 +438,34 @@ async function importSources() {
   }
 }
 
-/**
- * The collections as the wall reads them
- *
- * @returns {import('../../helpers/communities/sourceCollections').SourceCollection[]}
- */
+/** @returns {import('../../helpers/communities/sourceCollections').SourceCollection[]} */
 function storedCollections() {
   return readCollections(store.getters.getCommunitiesCollections)
 }
 
-/**
- * Each collection with the followed sources in it, by name. `sourceIds` is all it
- * lists, followed or not: a source not followed yet, from a restored backup,
- * stays in its collection until the collection is edited by hand.
- */
+// `sourceIds` also lists sources not followed, so `memberIds` is only the followed ones
 const collectionRows = computed(() => storedCollections().map(collection => ({
   ...collection,
   memberIds: sources.value.filter(source => collection.sourceIds.includes(source._id)).map(source => source._id),
   memberNames: sources.value.filter(source => collection.sourceIds.includes(source._id)).map(source => source.name),
 })))
 
-/** What is in the new collection's field */
 const newCollectionName = ref('')
 
-/** @type {import('vue').Ref<{ id: string, name: string } | null>} the collection being renamed, and the name in its field */
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} */
 const renaming = ref(null)
 
-/** @type {import('vue').Ref<string | null>} the id of the collection whose members are open for editing */
+/** @type {import('vue').Ref<string | null>} */
 const editing = ref(null)
 
-/** @type {import('vue').Ref<{ id: string, name: string } | null>} the collection the prompt asks about */
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} */
 const deleteAsked = ref(null)
 
 /**
- * Writes the collections, then the off lists cut to what they now hold when that
- * changes them, so that a source taken out of a collection and put back comes back
- * with its pill on
+ * Also cuts the off lists to the members left, so a source taken out and put back has its pill on.
  *
  * @param {import('../../helpers/communities/sourceCollections').SourceCollection[]} next
- * @returns {Promise<boolean>} whether the collections were written
+ * @returns {Promise<boolean>}
  */
 async function writeCollections(next) {
   try {
@@ -505,15 +487,15 @@ async function writeCollections(next) {
   }
 }
 
-/** The field a collection is renamed in: one at a time, but a list as it is in a loop */
+// a ref in a v-for is an array
 const renameInputs = useTemplateRef('renameInput')
 
-/** @type {Map<string, any>} the Rename button of each collection, to give focus back to */
+/** @type {Map<string, any>} */
 const renameButtons = new Map()
 
 /**
  * @param {string} id
- * @param {any} button null when the button is gone
+ * @param {any} button
  */
 function keepRenameButton(id, button) {
   if (button === null) {
@@ -523,23 +505,16 @@ function keepRenameButton(id, button) {
   }
 }
 
-/** What stands for the new collection's field, where a collection's id stands for its rename field */
+// stands for the new collection's field, where a collection id stands for its rename field
 const NEW_COLLECTION = ''
 
 /**
- * What is said beside the field being typed into: the notice sits where the
- * reader is looking, and each field has a status line that is always there,
- * so that a screen reader announces the text when it arrives
- *
  * @type {import('vue').Ref<{ for: string | null, text: string }>}
  */
 const collectionNotice = ref({ for: null, text: '' })
 
 /**
- * A blank name is refused, and quietly otherwise, which looks like a broken
- * button
- *
- * @param {string} field NEW_COLLECTION, or the id of the collection being renamed
+ * @param {string} field NEW_COLLECTION, or a collection id
  */
 function refuseBlankName(field) {
   collectionNotice.value = { for: field, text: t('Sources.Collection Name Blank') }
@@ -575,8 +550,6 @@ async function toggleRename(collection) {
 
   renaming.value = { id: collection.id, name: collection.name }
 
-  // The field is placed before the buttons, so a keyboard user would otherwise
-  // have to go back to it
   await nextTick()
   renameInputs.value?.[0]?.focus()
 }
@@ -590,7 +563,7 @@ function toggleEdit(id) {
 
 /**
  * @param {string} id
- * @param {string} text what is in the field
+ * @param {string} text
  */
 async function renameCollection(id, text) {
   const name = text.trim()
@@ -605,7 +578,7 @@ async function renameCollection(id, text) {
   if (await writeCollections(storedCollections().map(collection => collection.id === id ? { ...collection, name } : collection))) {
     renaming.value = null
 
-    // The field the focus was in is gone, and it would drop to the page
+    // focus would otherwise drop to the page
     await nextTick()
     renameButtons.get(id)?.$el.focus()
   }
@@ -613,7 +586,7 @@ async function renameCollection(id, text) {
 
 /**
  * @param {string} id
- * @param {string[]} memberIds the followed sources the collection now holds
+ * @param {string[]} memberIds
  */
 async function setCollectionMembers(id, memberIds) {
   const followed = new Set(sources.value.map(source => source._id))

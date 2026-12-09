@@ -40,14 +40,13 @@ import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '.
  * The first open of Communities or a source's page (`openCommunities`), or
  * the first visit to the Sources page, follows the starter set, each
  * starter once per installation (`applyCommunitiesStarterSet`), listed as
- * offered in the `communitiesStarterSourcesOffered` setting. The first open
- * also makes the shipped collections for them (`applyShippedCollections`). Only a wall's
+ * offered in the `communitiesStarterSourcesOffered` setting. Only a wall's
  * open loads HackerTube's bundle.
  *
  * A source is followed by a URL pasted on the Sources page, once asking it
  * has shown it can be (`helpers/communities/follow.js`), and unfollowed
- * there, which removes its record, its shares and its own data, and takes it
- * out of every collection; the videos' details stay, as they belong to the video.
+ * there, which removes its record, its shares and its own data; the videos'
+ * details stay, as they belong to the video.
  */
 
 /** @import { Share, Source } from '../../helpers/communities/shares' */
@@ -302,10 +301,7 @@ const actions = {
    * on its way put back meanwhile; and put back as it was if main could not
    * remove it.
    *
-   * Once it is gone it leaves every collection, and every collection's off list
-   * (helpers/communities/sourceCollections.js); a collection it leaves empty stays. As with
-   * the chip a follow turns on, a setting that cannot be written leaves the
-   * source unfollowed.
+   * Also leaves every collection and its off list. A failed write is logged and leaves it unfollowed.
    *
    * @param {any} context
    * @param {string} sourceId
@@ -599,12 +595,7 @@ async function applyStarterSetOnce({ state, rootGetters, dispatch }) {
   }
 }
 
-/**
- * The names of the shipped collections, by id, in the language of the moment. Each
- * message key is written out here because the lint rule does not allow one
- * built at run time. A shipped collection with no name here is skipped, and the
- * others are still made; a test holds the map complete.
- */
+// Each message key is written out because the lint rule forbids building one at run time
 export const SHIPPED_COLLECTION_NAMES = Object.freeze({
   'shipped:video': () => i18n.global.t('Communities.Shipped Collections.Video'),
   'shipped:music': () => i18n.global.t('Communities.Shipped Collections.Music'),
@@ -613,15 +604,8 @@ export const SHIPPED_COLLECTION_NAMES = Object.freeze({
 })
 
 /**
- * Makes the shipped collections not made yet (`helpers/communities/shippedCollections.js`),
- * after the collections already there, and lists them as made. A collection is stored with a
- * plain name, in the language it is made in, like any collection the reader makes. A
- * collection already stored under a shipped id is the reader's and is kept as it is.
- * The first time, with no stop ever chosen, the wall moves to the first of them
- * that has a followed source in it, Video if it has one. A write
- * that fails is logged and leaves Communities open: nothing is listed as made
- * until the collections are written, so the next open tries again. A collection with no name
- * (`SHIPPED_COLLECTION_NAMES`) is skipped alone, and not listed as made.
+ * A failed write is logged and retried on the next open, as nothing is listed as made until written.
+ * A collection already stored under a shipped id is the reader's and is kept.
  *
  * @param {any} context
  */
@@ -649,15 +633,14 @@ async function applyShippedCollections({ state, rootGetters, dispatch }) {
       await dispatch('updateCommunitiesCollections', [...collections, ...made])
     }
 
-    // A collection with no name is not listed, so that it is made once it has one
+    // an unnamed one stays unlisted, so it is made once named
     await dispatch('updateCommunitiesShippedCollectionsApplied', withShippedCollectionsApplied(rootGetters.getCommunitiesShippedCollectionsApplied).filter(id => !unnamed.includes(id)))
   } catch (error) {
     console.error('Communities: could not make the shipped collections', error)
     return
   }
 
-  // Video made marks the first application. The wall lands on the first collection
-  // made with a followed source in it: an empty collection is no place to land.
+  // Video made means the first application: land on the first collection with a followed source
   if (rootGetters.getCommunitiesActiveStop === '' && made.some(collection => collection.id === 'shipped:video')) {
     const landing = made.find(collection => collection.sourceIds.some(sourceId => Object.hasOwn(state.communitySources, sourceId)))
 

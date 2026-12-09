@@ -272,14 +272,11 @@ describe('the Sources page', () => {
     const MUSIC = { id: 's1', name: 'Music', sourceIds: ['a', 'b'] }
     const TALKS = { id: 's2', name: 'Talks', sourceIds: ['c'] }
 
-    /** What the page dispatched to the collections settings and the active stop, in order */
     const written = () => store.dispatched.filter(({ type }) => /^updateCommunities(Collections|CollectionsHidden|ActiveStop)$/.test(type))
 
     const collectionRows = wrapper => wrapper.findAll('.collection')
 
     /**
-     * Types into an input of the page and confirms it, as Enter would
-     *
      * @param {import('@vue/test-utils').VueWrapper} input
      * @param {string} text
      */
@@ -310,9 +307,7 @@ describe('the Sources page', () => {
       ])
     })
 
-    // A collection id is a field name in `communitiesCollectionsHidden`, which the settings
-    // store refuses with a dot in it or a dollar sign first
-    it('makes only collection ids that the settings store can hold as a field name', async () => {
+    it('makes only collection ids that nedb can hold as a field name', async () => {
       const storable = id => !id.includes('.') && !id.startsWith('$')
       vi.mocked(crypto.randomUUID).mockRestore()
       store.setGetter('getCommunitiesCollections', [])
@@ -336,7 +331,6 @@ describe('the Sources page', () => {
       await submit(wrapper.find('.newCollection').findComponent(FtInput), '   ')
       expect(notice.text()).toBe('A collection needs a name.')
       expect(notice.attributes('role')).toBe('status')
-      // Beside its own field, and not the follow field's line at the top
       expect(wrapper.find('.followStatus').text()).not.toBe('A collection needs a name.')
 
       await submit(wrapper.find('.newCollection').findComponent(FtInput), '')
