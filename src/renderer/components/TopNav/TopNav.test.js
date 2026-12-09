@@ -8,6 +8,8 @@ import store from '../../store/index'
 import { installPlatformLayer } from '../../platform/vue.js'
 import { mountWithApp } from '../../testing/mount'
 import { createTestRouter } from '../../testing/router'
+import CommunitiesCollectionSwitcher from '../CommunitiesCollectionSwitcher/CommunitiesCollectionSwitcher.vue'
+import FtProfileSelector from '../FtProfileSelector/FtProfileSelector.vue'
 import TopNav from './TopNav.vue'
 
 // Only the fork's hook in `goToSearch` is under test here: the search bar
@@ -26,6 +28,9 @@ vi.mock('../../store/index', async () => {
         getSearchRememberedParameters: null,
         getSearchLatched: false,
         getRememberSearchHistory: false,
+        getCommunitySources: [],
+        getCommunitiesCollections: [],
+        getCommunitiesActiveStop: '',
       },
     }),
   }
@@ -69,15 +74,23 @@ const STUBS = {
   FontAwesomeIcon: true,
 }
 
-async function mountTopNav() {
+/**
+ * @param {object} [options]
+ * @param {string} [options.path] the page the bar is on
+ * @param {Element} [options.attachTo] for a test that moves focus, which jsdom does only in the document
+ */
+async function mountTopNav({ path = '/subscriptions', attachTo } = {}) {
   const router = createTestRouter([
     { path: '/subscriptions', meta: { title: 'Subscriptions' } },
     // Where the logo leads, which its tooltip names
     { path: '/about', meta: { title: 'About' } },
+    { path: '/communities', name: 'communities' },
+    { path: '/sources', name: 'sources' },
+    { path: '/sources/:sourceId', name: 'communitySource' },
   ])
-  await router.push('/subscriptions')
+  await router.push(path)
 
-  const wrapper = mountWithApp(TopNav, { store, router, stubs: STUBS })
+  const wrapper = mountWithApp(TopNav, { store, router, stubs: STUBS, attachTo })
   await flushPromises()
   return wrapper
 }
@@ -100,6 +113,9 @@ beforeEach(() => {
   store.setGetter('getSearchRememberedParameters', null)
   store.setGetter('getSearchLatched', false)
   store.setGetter('getRememberSearchHistory', false)
+  store.setGetter('getCommunitySources', [])
+  store.setGetter('getCommunitiesCollections', [])
+  store.setGetter('getCommunitiesActiveStop', '')
   openInternalPath.mockClear()
   showToast.mockClear()
   openPeerTubeEntry.mockReset()
@@ -330,5 +346,124 @@ describe('the search bar, searching on the layer\'s search page', () => {
     await search(wrapper, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
 
     expect(openInternalPath.mock.calls[0][0].path).toBe('/watch/dQw4w9WgXcQ')
+  })
+})
+
+// Communities has no profiles, so the switcher of its collections stands in
+// the profile selector's place there and nowhere else
+describe('the collection switcher', () => {
+  const ALPHA = { _id: 'a', kind: 'lemmy', name: 'Alpha' }
+  const BETA = { _id: 'b', kind: 'lemmy', name: 'Beta' }
+  // The ring: All sources, the collection Music, and Beta, the source in no collection
+  const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
+
+  /** @type {import('@vue/test-utils').VueWrapper[]} */
+  const attached = []
+
+  beforeEach(() => {
+    store.setGetter('getCommunitySources', [ALPHA, BETA])
+    store.setGetter('getCommunitiesCollections', MUSIC)
+  })
+
+  afterEach(() => {
+    attached.splice(0).forEach(wrapper => wrapper.unmount())
+  })
+
+  /** @param {string} [path] */
+  async function mountOn(path = '/communities') {
+    const wrapper = await mountTopNav({ path, attachTo: document.body })
+    attached.push(wrapper)
+    return wrapper
+  }
+
+  it.each([
+    ['Communities', '/communities'],
+    ['a source\'s page', '/sources/a'],
+  ])('takes the profile selector\'s place on %s, and shows the collection the wall is on', async (_page, path) => {
+    store.setGetter('getCommunitiesActiveStop', 'collection:s1')
+
+    const wrapper = await mountOn(path)
+
+    expect(wrapper.findComponent(CommunitiesCollectionSwitcher).exists()).toBe(true)
+    expect(wrapper.findComponent(FtProfileSelector).exists()).toBe(false)
+    expect(wrapper.find('.activeStopName').text()).toBe('Music')
+  })
+
+  it.each([
+    ['the subscriptions page', '/subscriptions'],
+    ['the Sources page', '/sources'],
+  ])('leaves the profile selector on %s', async (_page, path) => {
+    const wrapper = await mountOn(path)
+
+    expect(wrapper.findComponent(FtProfileSelector).exists()).toBe(true)
+    expect(wrapper.findComponent(CommunitiesCollectionSwitcher).exists()).toBe(false)
+  })
+
+  it('hides the triangles when the ring has one stop', async () => {
+    store.setGetter('getCommunitySources', [])
+    store.setGetter('getCommunitiesCollections', [])
+
+    const wrapper = await mountOn()
+
+    expect(wrapper.find('.zapButton').exists()).toBe(false)
+  })
+
+  it('opens the list of stops from its button, titled Collection Select and naming every stop in ring order', async () => {
+    const wrapper = await mountOn()
+
+    expect(wrapper.find('.stopList').isVisible()).toBe(false)
+    expect(wrapper.find('.stopButton').attributes('aria-expanded')).toBe('false')
+
+    await wrapper.find('.stopButton').trigger('click')
+
+    expect(wrapper.find('.stopList').isVisible()).toBe(true)
+    expect(wrapper.find('.stopButton').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('.stopListTitle').text()).toBe('Collection Select')
+    expect(wrapper.findAll('.stop .stopName').map(name => name.text())).toEqual(['All sources', 'Music', 'Beta'])
+    expect(wrapper.findAll('.stop').map(stop => stop.attributes('aria-selected'))).toEqual(['true', 'false', 'false'])
+  })
+
+  it('goes to the stop picked from the list, and closes the list', async () => {
+    const wrapper = await mountOn()
+    store.dispatched.length = 0
+    await wrapper.find('.stopButton').trigger('click')
+
+    await wrapper.findAll('.stop')[1].trigger('click')
+
+    expect(store.dispatched).toEqual([{ type: 'updateCommunitiesActiveStop', payload: 'collection:s1' }])
+    expect(wrapper.find('.stopList').isVisible()).toBe(false)
+  })
+
+  it('closes the list on Escape', async () => {
+    const wrapper = await mountOn()
+    await wrapper.find('.stopButton').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.stopList').isVisible()).toBe(true)
+
+    await wrapper.find('.stopList').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+
+    expect(wrapper.find('.stopList').isVisible()).toBe(false)
+  })
+
+  it('zaps to the stop before and the stop after, wrapping around at the ends', async () => {
+    const wrapper = await mountOn()
+    store.dispatched.length = 0
+
+    // From All sources, the first stop: back to the last, forward to the second
+    await wrapper.find('.zapButton.previous').trigger('click')
+    await wrapper.find('.zapButton.next').trigger('click')
+
+    store.setGetter('getCommunitiesActiveStop', 'source:b')
+    await flushPromises()
+
+    // From the last stop: forward to the first, All sources, whose id is ''
+    await wrapper.find('.zapButton.next').trigger('click')
+
+    expect(store.dispatched).toEqual([
+      { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
+      { type: 'updateCommunitiesActiveStop', payload: 'collection:s1' },
+      { type: 'updateCommunitiesActiveStop', payload: '' },
+    ])
   })
 })

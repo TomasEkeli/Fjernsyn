@@ -1,9 +1,6 @@
-.collectionSwitcher {
-  position: relative;
-}
-
 /* The triangles and the button in a row, with the active stop's name in a row
-of its own under all three */
+of its own under all three. The bar's line height of 60px would otherwise make
+the name as tall as the bar. */
 .switcher {
   display: grid;
   grid-template-areas:
@@ -56,6 +53,10 @@ short instead, the whole name being in its title. */
   user-select: none;
 }
 
+.topNavBarColor .activeStopName {
+  color: var(--text-with-main-color);
+}
+
 /* The zapping triangles, faded until the pointer or focus is on them. The
 triangle is the button's ::before, cut out by a clip path. */
 .zapButton {
@@ -69,6 +70,10 @@ triangle is the button's ::before, cut out by a clip path. */
   color: var(--primary-text-color);
   opacity: 0.55;
   transition: opacity 0.15s ease-out;
+}
+
+.topNavBarColor .zapButton {
+  color: var(--text-with-main-color);
 }
 
 .zapButton::before {
@@ -102,13 +107,16 @@ and should point that way */
   scale: 0.85;
 }
 
+/* Anchored to the bar, below it and at its trailing edge, as the profile list
+is: the widget sits at the trailing edge, and a list opening from its own start
+would run off the window. The bar's line height is reset for what is inside. */
 .stopList {
   display: inline;
   position: absolute;
-  inset-block-start: 100%;
-  inset-inline-start: 0;
-  z-index: 10;
+  inset-block-start: 60px;
+  inset-inline-end: 10px;
   min-inline-size: 250px;
+  line-height: 1.2;
   block-size: auto;
   padding: 5px;
   background-color: var(--card-bg-color);

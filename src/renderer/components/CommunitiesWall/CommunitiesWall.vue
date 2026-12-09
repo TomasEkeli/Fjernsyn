@@ -6,24 +6,18 @@
       :class="{ withoutChips: !chipsShown }"
     >
       <div
-        v-if="sourceId === null"
-        class="stopColumn"
+        v-if="chipsShown"
+        class="chipRow"
+        role="group"
+        :aria-label="$t('Communities.Sources Shown')"
       >
-        <CommunitiesCollectionSwitcher />
-        <div
-          v-if="chipsShown"
-          class="chipRow"
-          role="group"
-          :aria-label="$t('Communities.Sources Shown')"
-        >
-          <FtToggleChip
-            v-for="source in chips"
-            :key="source._id"
-            :label="source.name"
-            :pressed="shownSources.has(source._id)"
-            @toggle="toggleSource(source._id)"
-          />
-        </div>
+        <FtToggleChip
+          v-for="source in chips"
+          :key="source._id"
+          :label="source.name"
+          :pressed="shownSources.has(source._id)"
+          @toggle="toggleSource(source._id)"
+        />
       </div>
       <div class="refreshCell">
         <FtRefreshWidget
@@ -180,7 +174,6 @@ import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 
 import AiChip from '../AiChip/AiChip.vue'
-import CommunitiesCollectionSwitcher from '../CommunitiesCollectionSwitcher/CommunitiesCollectionSwitcher.vue'
 import WallZoomChip from '../WallZoomChip/WallZoomChip.vue'
 import CommunitiesVoteBadge from '../CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import FtAutoLoadNextPageWrapper from '../FtAutoLoadNextPageWrapper.vue'
@@ -232,16 +225,18 @@ import { KeyboardShortcuts } from '../../../constants'
  * they come in, the cards show duration, views and date, and link to their
  * channel.
  *
+ * The stop the wall is on, All sources, a collection, or a source in no
+ * collection (helpers/communities/sourceCollections.js), is picked by the
+ * switcher in the top bar, in the profile selector's place, not here.
+ *
  * The control row is the subscriptions page's and Explore's. On Communities
- * it starts with the switcher, which picks the stop the wall is on: All
- * sources, a collection, or a source in no collection (helpers/communities/sourceCollections.js).
- * Under it is a chip per source under the stop, saying whose videos are on
+ * it starts with a chip per source under the stop, saying whose videos are on
  * the wall (helpers/communities/sourceChips.js). Under All sources the chips
  * are every followed source's, and are kept in `communitiesSourcesHidden`;
  * under a collection they are its members', each collection keeping its own in
  * `communitiesCollectionsHidden`, so that a source off in one collection is on in another;
- * under a single source there are none. A source's page has no switcher and
- * no chips, as it is one source's wall. Then the refresh widget, which says
+ * under a single source there are none. A source's page has no chips, as it
+ * is one source's wall. Then the refresh widget, which says
  * how fresh the wall is, or what is being done to it, the refresh or the
  * crawl, with how far along it is. At the far end the Watched and AI pills,
  * the same settings as on every wall that has them, and the order the wall

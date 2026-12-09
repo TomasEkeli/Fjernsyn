@@ -10,7 +10,6 @@ import FtRefreshWidget from '../../components/FtRefreshWidget/FtRefreshWidget.vu
 import FtToggleChip from '../../components/FtToggleChip/FtToggleChip.vue'
 import Communities from './Communities.vue'
 import CommunitiesWall from '../../components/CommunitiesWall/CommunitiesWall.vue'
-import CommunitiesCollectionSwitcher from '../../components/CommunitiesCollectionSwitcher/CommunitiesCollectionSwitcher.vue'
 import CommunitiesVoteBadge from '../../components/CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import { ThumbnailBadgeProbe } from '../../testing/thumbnailBadgeProbe'
 
@@ -515,25 +514,16 @@ describe('Communities', () => {
        * @param {object[]} [options.sources]
        * @param {object[]} [options.collections]
        * @param {string} [options.activeStop]
-       * @param {Element} [options.attachTo]
        */
-      function mountOnStop({ sources = [ALPHA, BETA], collections = [], activeStop = '', attachTo } = {}) {
+      function mountOnStop({ sources = [ALPHA, BETA], collections = [], activeStop = '' } = {}) {
         store.setGetter('getCommunitySources', sources)
         store.setGetter('getCommunitiesCollections', collections)
         store.setGetter('getCommunitiesActiveStop', activeStop)
-        return mountCommunities({ attachTo })
+        return mountCommunities()
       }
 
       // The ring: All sources, the collection Music, and Beta, the source in no collection
       const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
-
-      it('shows the switcher on Communities and the stop it is on', async () => {
-        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'collection:s1' })
-        await flushPromises()
-
-        expect(wrapper.findComponent(CommunitiesCollectionSwitcher).exists()).toBe(true)
-        expect(wrapper.find('.activeStopName').text()).toBe('Music')
-      })
 
       it('shows only the active collection\'s sources as pills', async () => {
         const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'collection:s1' })
@@ -558,73 +548,6 @@ describe('Communities', () => {
 
         expect(store.dispatched).toContainEqual({ type: 'updateCommunitiesCollectionsHidden', payload: { s1: ['a'] } })
         expect(store.dispatched.some(call => call.type === 'updateCommunitiesSourcesHidden')).toBe(false)
-      })
-
-      it('hides the triangles when the ring has one stop', async () => {
-        const wrapper = mountOnStop({ sources: [] })
-        await flushPromises()
-
-        expect(wrapper.find('.zapButton').exists()).toBe(false)
-      })
-
-      it('opens the list of stops from its button, naming every stop in ring order', async () => {
-        const wrapper = mountOnStop({ collections: MUSIC, attachTo: document.body })
-        await flushPromises()
-
-        expect(wrapper.find('.stopList').isVisible()).toBe(false)
-
-        await wrapper.find('.stopButton').trigger('click')
-
-        expect(wrapper.find('.stopList').isVisible()).toBe(true)
-        expect(wrapper.findAll('.stop .stopName').map(name => name.text())).toEqual(['All sources', 'Music', 'Beta'])
-        expect(wrapper.findAll('.stop').map(stop => stop.attributes('aria-selected'))).toEqual(['true', 'false', 'false'])
-      })
-
-      it('goes to the stop picked from the list, and closes the list', async () => {
-        const wrapper = mountOnStop({ collections: MUSIC, attachTo: document.body })
-        await flushPromises()
-        store.dispatched.length = 0
-        await wrapper.find('.stopButton').trigger('click')
-
-        await wrapper.findAll('.stop')[1].trigger('click')
-
-        expect(store.dispatched).toEqual([{ type: 'updateCommunitiesActiveStop', payload: 'collection:s1' }])
-        expect(wrapper.find('.stopList').isVisible()).toBe(false)
-      })
-
-      it('closes the list on Escape', async () => {
-        const wrapper = mountOnStop({ collections: MUSIC, attachTo: document.body })
-        await flushPromises()
-        await wrapper.find('.stopButton').trigger('click')
-        await flushPromises()
-        expect(wrapper.find('.stopList').isVisible()).toBe(true)
-
-        await wrapper.find('.stopList').trigger('keydown', { key: 'Escape' })
-        await flushPromises()
-
-        expect(wrapper.find('.stopList').isVisible()).toBe(false)
-      })
-
-      it('zaps to the stop before and the stop after, wrapping around at the ends', async () => {
-        const wrapper = mountOnStop({ collections: MUSIC })
-        await flushPromises()
-        store.dispatched.length = 0
-
-        // From All sources, the first stop: back to the last, forward to the second
-        await wrapper.find('.zapButton.previous').trigger('click')
-        await wrapper.find('.zapButton.next').trigger('click')
-
-        store.setGetter('getCommunitiesActiveStop', 'source:b')
-        await flushPromises()
-
-        // From the last stop: forward to the first, All sources, whose id is ''
-        await wrapper.find('.zapButton.next').trigger('click')
-
-        expect(store.dispatched).toEqual([
-          { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
-          { type: 'updateCommunitiesActiveStop', payload: 'collection:s1' },
-          { type: 'updateCommunitiesActiveStop', payload: '' },
-        ])
       })
 
       it('zaps to the next stop on ctrl+right and the previous on ctrl+left', async () => {
