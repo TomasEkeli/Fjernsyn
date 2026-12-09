@@ -1806,8 +1806,8 @@ function initSabrScheme(sabrData) {
     sabrAbortController.abort()
     emit('player-reload-requested', reason)
   })
-  sabrStream.onRefreshNeeded(() => {
-    refreshSabrCredentials()
+  sabrStream.onRefreshNeeded(({ reloadPlaybackContext } = {}) => {
+    refreshSabrCredentials(reloadPlaybackContext)
   })
   sabrStream.onHardReloadNeededOnce((payload) => {
     hardReloadSabrSession(payload)
@@ -1826,8 +1826,13 @@ let sabrRefreshInProgress = false
  * the running session, so an untrusted PO token can be replaced without
  * tearing down the player. If the refresh cannot complete, the plugin's
  * parked requests fall back to the full player reload by themselves.
+ *
+ * @param {object} [reloadPlaybackContext] the server's own reload token,
+ * where a `RELOAD_PLAYER_RESPONSE` part is what asked for this. It names the
+ * playback context to fetch, so the response describes somewhere to continue
+ * from rather than the context the server has just finished.
  */
-async function refreshSabrCredentials() {
+async function refreshSabrCredentials(reloadPlaybackContext) {
   if (sabrRefreshInProgress || !sabrStream) return
   sabrRefreshInProgress = true
 
@@ -1836,7 +1841,7 @@ async function refreshSabrCredentials() {
 
     /** @type {{ sabrData: object, formatIds: string[] } | null} */
     const result = await new Promise((resolve) => {
-      emit('sabr-refresh-requested', { onResult: resolve })
+      emit('sabr-refresh-requested', { onResult: resolve, reloadPlaybackContext })
     })
 
     if (!result) {
