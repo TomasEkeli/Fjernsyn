@@ -86,6 +86,12 @@
   max-inline-size: 640px;
 }
 
+/* Why a name was refused, beside the field it was typed into */
+.setNotice {
+  font-size: 0.85rem;
+  margin-block: 0;
+}
+
 .setMembersEdit {
   margin-block-start: 8px;
 }

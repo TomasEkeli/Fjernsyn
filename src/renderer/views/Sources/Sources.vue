@@ -75,6 +75,12 @@
                   v-else
                   class="setName"
                 >{{ set.name }}</span>
+                <p
+                  class="setNotice"
+                  role="status"
+                >
+                  {{ setNotice.for === set.id ? setNotice.text : '' }}
+                </p>
                 <span class="setMembers">{{ set.memberNames.length > 0 ? set.memberNames.join(', ') : $t('Sources.Set Empty') }}</span>
               </div>
               <div
@@ -128,6 +134,12 @@
             @input="newSetName = $event"
             @click="makeSet"
           />
+          <p
+            class="setNotice"
+            role="status"
+          >
+            {{ setNotice.for === NEW_SET ? setNotice.text : '' }}
+          </p>
         </div>
       </section>
       <FtLoader
@@ -511,11 +523,26 @@ function keepRenameButton(id, button) {
   }
 }
 
+/** What stands for the new set's field, where a set's id stands for its rename field */
+const NEW_SET = ''
+
 /**
- * The name is refused quietly otherwise, which looks like a broken button
+ * What is said beside the field being typed into: the notice sits where the
+ * reader is looking, and each field has a status line that is always there,
+ * so that a screen reader announces the text when it arrives
+ *
+ * @type {import('vue').Ref<{ for: string | null, text: string }>}
  */
-function refuseBlankName() {
-  status.value = { text: t('Sources.Set Name Blank'), refused: true }
+const setNotice = ref({ for: null, text: '' })
+
+/**
+ * A blank name is refused, and quietly otherwise, which looks like a broken
+ * button
+ *
+ * @param {string} field NEW_SET, or the id of the set being renamed
+ */
+function refuseBlankName(field) {
+  setNotice.value = { for: field, text: t('Sources.Set Name Blank') }
 }
 
 async function makeSet() {
@@ -524,9 +551,11 @@ async function makeSet() {
   if (!ready.value) { return }
 
   if (name === '') {
-    refuseBlankName()
+    refuseBlankName(NEW_SET)
     return
   }
+
+  setNotice.value = { for: null, text: '' }
 
   if (await writeSets([...storedSets(), { id: crypto.randomUUID(), name, sourceIds: [] }])) {
     newSetName.value = ''
@@ -537,6 +566,8 @@ async function makeSet() {
  * @param {{ id: string, name: string }} set
  */
 async function toggleRename(set) {
+  setNotice.value = { for: null, text: '' }
+
   if (renaming.value?.id === set.id) {
     renaming.value = null
     return
@@ -565,9 +596,11 @@ async function renameSet(id, text) {
   const name = text.trim()
 
   if (name === '') {
-    refuseBlankName()
+    refuseBlankName(id)
     return
   }
+
+  setNotice.value = { for: null, text: '' }
 
   if (await writeSets(storedSets().map(set => set.id === id ? { ...set, name } : set))) {
     renaming.value = null

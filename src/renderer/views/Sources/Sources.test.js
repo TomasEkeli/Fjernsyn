@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import store from '../../store/index'
 import { readFileWithPicker, showToast, writeFileWithPicker } from '../../helpers/utils'
+import { SHIPPED_SETS } from '../../helpers/communities/shippedSets'
 import { mountWithApp } from '../../testing/mount'
 import { createTestRouter } from '../../testing/router'
 import FtInput from '../../components/FtInput/FtInput.vue'
@@ -309,12 +310,34 @@ describe('the Sources page', () => {
       ])
     })
 
+    // A set id is a field name in `communitiesSetsHidden`, which the settings
+    // store refuses with a dot in it or a dollar sign first
+    it('makes only set ids that the settings store can hold as a field name', async () => {
+      const storable = id => !id.includes('.') && !id.startsWith('$')
+      vi.mocked(crypto.randomUUID).mockRestore()
+      store.setGetter('getCommunitiesSets', [])
+      const wrapper = await mountSources()
+
+      await submit(wrapper.find('.newSet').findComponent(FtInput), 'Films')
+
+      const [{ payload }] = written()
+      expect(payload).toHaveLength(1)
+      expect(storable(payload[0].id)).toBe(true)
+      expect(SHIPPED_SETS.map(set => set.id).filter(id => !storable(id))).toEqual([])
+      expect(SHIPPED_SETS).toHaveLength(4)
+    })
+
     it('makes no set from a name that is empty or only spaces, and says why', async () => {
       const wrapper = await mountSources()
 
+      const notice = wrapper.find('.newSet .setNotice')
+      expect(notice.text()).toBe('')
+
       await submit(wrapper.find('.newSet').findComponent(FtInput), '   ')
-      expect(wrapper.find('.followStatus').text()).toBe('A set needs a name.')
-      expect(wrapper.find('.followStatus').attributes('role')).toBe('status')
+      expect(notice.text()).toBe('A set needs a name.')
+      expect(notice.attributes('role')).toBe('status')
+      // Beside its own field, and not the follow field's line at the top
+      expect(wrapper.find('.followStatus').text()).not.toBe('A set needs a name.')
 
       await submit(wrapper.find('.newSet').findComponent(FtInput), '')
 
@@ -392,7 +415,12 @@ describe('the Sources page', () => {
       await submit(setRows(wrapper)[0].findComponent(FtInput), '  ')
 
       expect(written()).toEqual([])
-      expect(wrapper.find('.followStatus').text()).toBe('A set needs a name.')
+      const notice = setRows(wrapper)[0].find('.setNotice')
+      expect(notice.text()).toBe('A set needs a name.')
+      expect(notice.attributes('role')).toBe('status')
+      expect(setRows(wrapper)[1].find('.setNotice').text()).toBe('')
+      expect(wrapper.find('.newSet .setNotice').text()).toBe('')
+      expect(wrapper.find('.followStatus').text()).not.toBe('A set needs a name.')
       expect(setRows(wrapper)[0].findComponent(FtInput).exists()).toBe(true)
     })
 
