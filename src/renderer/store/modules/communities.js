@@ -1,5 +1,6 @@
 import { DBCommunityHandlers } from '../../../datastores/handlers/index'
 import { SyncEvents } from '../../../constants'
+import i18n from '../../i18n/index'
 import { HACKERTUBE_SOURCE_ID, hackerTubeShare } from '../../helpers/communities/hackertube'
 import { fetchHackerTubeBundle } from '../../helpers/communities/hackertubeBundle'
 import { isNewerExport } from '../../helpers/communities/kinds/hackertube'
@@ -10,7 +11,8 @@ import { keepSourceFetch, lastAttemptOf, lastRefreshOf, refreshCommunitySources,
 import { sharesToPut } from '../../helpers/communities/shares'
 import { setsChanged, setsHiddenChanged } from '../../helpers/communities/setsChanged'
 import { hiddenSourcesWith } from '../../helpers/communities/sourceChips'
-import { setsHiddenForMembers, setsWithout } from '../../helpers/communities/sourceSets'
+import { shippedSetsToApply, withShippedSetsApplied } from '../../helpers/communities/shippedSets'
+import { readSets, setsHiddenForMembers, setsWithout } from '../../helpers/communities/sourceSets'
 import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '../../helpers/communities/starterSet'
 
 /**
@@ -38,7 +40,8 @@ import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '.
  * The first open of Communities or a source's page (`openCommunities`), or
  * the first visit to the Sources page, follows the starter set, each
  * starter once per installation (`applyCommunitiesStarterSet`), listed as
- * offered in the `communitiesStarterSourcesOffered` setting. Only a wall's
+ * offered in the `communitiesStarterSourcesOffered` setting. The first open
+ * also makes the shipped sets for them (`applyShippedSets`). Only a wall's
  * open loads HackerTube's bundle.
  *
  * A source is followed by a URL pasted on the Sources page, once asking it
@@ -498,7 +501,9 @@ const actions = {
 /**
  * @param {any} context
  */
-async function openCommunitiesOnce({ state, commit, dispatch }) {
+async function openCommunitiesOnce(context) {
+  const { state, commit, dispatch } = context
+
   if (state.communitiesGrabFailed) {
     await dispatch('grabCommunities')
   }
@@ -516,6 +521,7 @@ async function openCommunitiesOnce({ state, commit, dispatch }) {
     commit('setCommunitiesLoadFailed', false)
 
     await dispatch('applyCommunitiesStarterSet')
+    await applyShippedSets(context)
 
     // Not followed, as after an unfollow: nothing of its to load
     const source = state.communitySources[HACKERTUBE_SOURCE_ID]
@@ -590,6 +596,62 @@ async function applyStarterSetOnce({ state, rootGetters, dispatch }) {
     // Not listed, the next open applies it again, which follows nothing twice,
     // but follows again any of it unfollowed meanwhile
     console.error('Communities: followed the starter set, but could not mark it offered', error)
+  }
+}
+
+/**
+ * The names of the shipped sets, by id, in the language of the moment. Each
+ * message key is written out here because the lint rule does not allow one
+ * built at run time. A shipped set with no name here is not made, and says so.
+ */
+const SHIPPED_SET_NAMES = Object.freeze({
+  'shipped:video': () => i18n.global.t('Communities.Shipped Sets.Video'),
+  'shipped:music': () => i18n.global.t('Communities.Shipped Sets.Music'),
+  'shipped:documentaries': () => i18n.global.t('Communities.Shipped Sets.Documentaries'),
+  'shipped:tech': () => i18n.global.t('Communities.Shipped Sets.Tech'),
+})
+
+/**
+ * Makes the shipped sets not made yet (`helpers/communities/shippedSets.js`),
+ * after the sets already there, and lists them as made. A set is stored with a
+ * plain name, in the language it is made in, like any set the reader makes. A
+ * set already stored under a shipped id is the reader's and is kept as it is.
+ * The first time, with no stop ever chosen, the wall moves to Video. A write
+ * that fails is logged and leaves Communities open: nothing is listed as made
+ * until the sets are written, so the next open tries again.
+ *
+ * @param {any} context
+ */
+async function applyShippedSets({ rootGetters, dispatch }) {
+  const toApply = shippedSetsToApply(rootGetters.getCommunitiesShippedSetsApplied)
+  if (toApply.length === 0) { return }
+
+  const sets = readSets(rootGetters.getCommunitiesSets)
+  const stored = new Set(sets.map(set => set.id))
+
+  let made
+
+  try {
+    made = toApply
+      .filter(set => !stored.has(set.id))
+      .map(({ id, sourceIds }) => ({ id, name: SHIPPED_SET_NAMES[id](), sourceIds }))
+
+    if (made.length > 0) {
+      await dispatch('updateCommunitiesSets', [...sets, ...made])
+    }
+
+    await dispatch('updateCommunitiesShippedSetsApplied', withShippedSetsApplied(rootGetters.getCommunitiesShippedSetsApplied))
+  } catch (error) {
+    console.error('Communities: could not make the shipped sets', error)
+    return
+  }
+
+  if (rootGetters.getCommunitiesActiveStop === '' && made.some(set => set.id === 'shipped:video')) {
+    try {
+      await dispatch('updateCommunitiesActiveStop', 'set:shipped:video')
+    } catch (error) {
+      console.error('Communities: made the shipped sets, but could not move to Video', error)
+    }
   }
 }
 

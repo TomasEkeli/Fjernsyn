@@ -389,6 +389,14 @@ Communities:
     # On a source's page: the link to the post or comment that shared the
     # video, which opens in the browser
     Discussion: Open the discussion
+  # The names of the sets Fjernsyn ships for the sources it follows by itself.
+  # The reader can rename them afterwards, and a set keeps the name it was
+  # made with
+  Shipped Sets:
+    Video: Video
+    Music: Music
+    Documentaries: Documentaries
+    Tech: Tech
 # The list of sources Communities follows (HackerTube, Lemmy communities), where
 # one is followed by pasting its address, and each source's own page
 Sources:

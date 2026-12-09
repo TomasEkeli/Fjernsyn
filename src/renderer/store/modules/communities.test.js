@@ -37,6 +37,9 @@ vi.mock('../../helpers/communities/hackertubeBundle', () => ({
   fetchHackerTubeBundle: vi.fn(),
 }))
 
+// A shipped set's name is its key, as in the other store tests
+vi.mock('../../i18n/index', () => ({ default: { global: { t: key => key } } }))
+
 // The starter set is HackerTube alone, but where a test follows more
 vi.mock('../../helpers/communities/starterSet', async (importOriginal) => {
   const actual = await importOriginal()
@@ -76,7 +79,7 @@ const settingsOf = new WeakMap()
 /** @param {object} state */
 function settingsFor(state) {
   if (!settingsOf.has(state)) {
-    settingsOf.set(state, { communitiesStarterSourcesOffered: [], communitiesStarterSetDone: false, communitiesSourcesHidden: [], communitiesSets: [], communitiesSetsHidden: {} })
+    settingsOf.set(state, { communitiesStarterSourcesOffered: [], communitiesStarterSetDone: false, communitiesSourcesHidden: [], communitiesSets: [], communitiesSetsHidden: {}, communitiesShippedSetsApplied: [], communitiesActiveStop: '' })
   }
   return settingsOf.get(state)
 }
@@ -91,12 +94,18 @@ const updateSourcesHidden = vi.fn(async (settings, value) => { settings.communit
 const updateSets = vi.fn(async (settings, value) => { settings.communitiesSets = value })
 const updateSetsHidden = vi.fn(async (settings, value) => { settings.communitiesSetsHidden = value })
 
+/** Likewise, for the shipped sets made, and the stop the wall is on */
+const updateShippedSetsApplied = vi.fn(async (settings, value) => { settings.communitiesShippedSetsApplied = value })
+const updateActiveStop = vi.fn(async (settings, value) => { settings.communitiesActiveStop = value })
+
 /** The settings module's updaters, by action */
 const SETTINGS_UPDATERS = {
   updateCommunitiesStarterSourcesOffered: updateStarterSourcesOffered,
   updateCommunitiesSourcesHidden: updateSourcesHidden,
   updateCommunitiesSets: updateSets,
   updateCommunitiesSetsHidden: updateSetsHidden,
+  updateCommunitiesShippedSetsApplied: updateShippedSetsApplied,
+  updateCommunitiesActiveStop: updateActiveStop,
 }
 
 function contextFor(state) {
@@ -110,6 +119,8 @@ function contextFor(state) {
       get getCommunitiesSourcesHidden() { return settings.communitiesSourcesHidden },
       get getCommunitiesSets() { return settings.communitiesSets },
       get getCommunitiesSetsHidden() { return settings.communitiesSetsHidden },
+      get getCommunitiesShippedSetsApplied() { return settings.communitiesShippedSetsApplied },
+      get getCommunitiesActiveStop() { return settings.communitiesActiveStop },
     },
     commit: (type, payload) => communities.mutations[type](state, payload),
     dispatch: (type, payload) => Object.hasOwn(SETTINGS_UPDATERS, type)
@@ -683,6 +694,88 @@ describe('the Communities store', () => {
         expect(updateStarterSourcesOffered).not.toHaveBeenCalled()
         expect(Object.hasOwn(state.communitySources, 'lemmy:metal@lemmy.world')).toBe(false)
       })
+    })
+  })
+
+  describe('the shipped sets', () => {
+    const SHIPPED_IDS = ['shipped:documentaries', 'shipped:music', 'shipped:tech', 'shipped:video']
+    const EXISTING = { id: 's1', name: 'Mine', sourceIds: ['lemmy:mine@example.org'] }
+
+    it('makes the shipped sets on open, keeping any set already there', async () => {
+      const state = freshState()
+      settingsFor(state).communitiesSets = [EXISTING]
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateSets).toHaveBeenCalledTimes(1)
+      const [, sets] = updateSets.mock.calls[0]
+      expect(sets.map(set => set.id)).toEqual(['s1', 'shipped:video', 'shipped:music', 'shipped:documentaries', 'shipped:tech'])
+      expect(sets[0]).toEqual(EXISTING)
+      expect(sets[1]).toMatchObject({ name: 'Communities.Shipped Sets.Video' })
+      expect(sets.slice(1).map(set => set.name)).toEqual(['Communities.Shipped Sets.Video', 'Communities.Shipped Sets.Music', 'Communities.Shipped Sets.Documentaries', 'Communities.Shipped Sets.Tech'])
+      expect(settingsFor(state).communitiesShippedSetsApplied).toEqual(SHIPPED_IDS)
+    })
+
+    it('makes a shipped set only once, so a deleted one stays deleted', async () => {
+      const state = freshState()
+      settingsFor(state).communitiesShippedSetsApplied = SHIPPED_IDS
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateSets).not.toHaveBeenCalled()
+      expect(updateShippedSetsApplied).not.toHaveBeenCalled()
+      expect(settingsFor(state).communitiesSets).toEqual([])
+    })
+
+    it('lands on Video the first time, when no stop was ever chosen', async () => {
+      const state = freshState()
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'set:shipped:video')
+    })
+
+    it('leaves a chosen stop alone', async () => {
+      const state = freshState()
+      settingsFor(state).communitiesActiveStop = 'set:s1'
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateActiveStop).not.toHaveBeenCalled()
+      expect(settingsFor(state).communitiesSets.map(set => set.id)).toContain('shipped:video')
+    })
+
+    it('leaves sources outside the shipped sets uncategorised', async () => {
+      const state = freshState()
+      state.communitySources['lemmy:mine@example.org'] = { _id: 'lemmy:mine@example.org', kind: 'lemmy', followedAt: 1 }
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesSets.flatMap(set => set.sourceIds)).not.toContain('lemmy:mine@example.org')
+    })
+
+    it('keeps a set already stored under a shipped id, as the reader\'s own', async () => {
+      const state = freshState()
+      const renamed = { id: 'shipped:video', name: 'Films', sourceIds: [] }
+      settingsFor(state).communitiesSets = [renamed]
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesSets.filter(set => set.id === 'shipped:video')).toEqual([renamed])
+      expect(settingsFor(state).communitiesShippedSetsApplied).toEqual(SHIPPED_IDS)
+    })
+
+    it('lists nothing as made when the sets cannot be written, and still opens', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      updateSets.mockRejectedValueOnce(new Error('disk full'))
+      const state = freshState()
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(error).toHaveBeenCalled()
+      expect(settingsFor(state).communitiesShippedSetsApplied).toEqual([])
+      expect(updateActiveStop).not.toHaveBeenCalled()
+      expect(state.communitySources.hackertube.dataGenerated).toBe('2026-10-31')
     })
   })
 
