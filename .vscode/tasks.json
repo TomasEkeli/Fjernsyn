@@ -19,10 +19,10 @@
       }
     },
     {
-      "label": "Fjernsyn: run (dev, log to /tmp/freetube-dev.log)",
+      "label": "Fjernsyn: run (dev, log to /tmp/fjernsyn-dev.log)",
       "detail": "Renderer console forwarded to the terminal and captured to a file another session can tail",
       "type": "shell",
-      "command": "pnpm dev 2>&1 | tee /tmp/freetube-dev.log",
+      "command": "pnpm dev 2>&1 | tee /tmp/fjernsyn-dev.log",
       "options": {
         "env": {
           "ELECTRON_DISABLE_SANDBOX": "1",
