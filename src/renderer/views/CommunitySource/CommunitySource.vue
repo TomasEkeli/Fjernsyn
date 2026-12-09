@@ -62,9 +62,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { Translation as I18nT, useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import CommunitiesWall from '../../components/CommunitiesWall/CommunitiesWall.vue'
 import FtCard from '../../components/ft-card/ft-card.vue'
@@ -73,7 +73,9 @@ import FtLoader from '../../components/FtLoader/FtLoader.vue'
 import store from '../../store/index'
 
 import { HACKERTUBE_SOURCE_ID } from '../../helpers/communities/hackertube'
+import { sourcesByName } from '../../helpers/communities/sourceChips'
 import { sourceInstance, sourceKindLabel } from '../../helpers/communities/sourceLabels'
+import { neighbourProfile, zapStepForKey } from '../../helpers/profileZapping'
 
 /**
  * A source's own page, at `/sources/<source id>`: Communities' wall
@@ -86,6 +88,7 @@ import { sourceInstance, sourceKindLabel } from '../../helpers/communities/sourc
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
 /**
  * What HackerTube's licence (ODC-By 1.0) asks to be credited, by the names
@@ -107,6 +110,40 @@ const grabFailed = computed(() => store.getters.getCommunitiesGrabFailed)
 const source = computed(() => {
   const id = route.params.sourceId
   return store.getters.getCommunitySources.find(followed => followed._id === id)
+})
+
+/**
+ * Ctrl+Right and Ctrl+Left go to the next and previous followed source, by
+ * name as the Sources page lists them, wrapping at the ends. The wall on this
+ * page has no stops to zap between, so the keys step sources instead.
+ *
+ * @param {KeyboardEvent} event
+ */
+function keyboardShortcutHandler(event) {
+  if (document.activeElement?.classList.contains('ft-input')) {
+    return
+  }
+
+  // Avoid handling events due to user holding a key (not released)
+  if (event.repeat) { return }
+
+  const step = zapStepForKey(event)
+  if (step === 0) { return }
+
+  event.preventDefault()
+
+  const next = neighbourProfile(sourcesByName(store.getters.getCommunitySources), route.params.sourceId, step)
+  if (next) {
+    router.push({ name: 'communitySource', params: { sourceId: next._id } })
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', keyboardShortcutHandler)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', keyboardShortcutHandler)
 })
 
 /** @type {import('vue').ComputedRef<boolean>} */
