@@ -47,6 +47,7 @@ const AbortableOperation = shaka.util.AbortableOperation
  * @property {(facts: { description: string, hasServedMedia: boolean, sessionEnded: boolean }) => RecoveryDecision} decideOnLoopSuspicion
  * @property {(facts: { reason: string, sessionEnded: boolean }) => RecoveryDecision} decideOnRefreshAbandoned
  * @property {(facts: { description: string, sessionEnded: boolean }) => RecoveryDecision} decideOnServerReload
+ * @property {(description: string, hasServedMedia: boolean) => void} noteServerReloadAnswered
  */
 
 /**
@@ -60,11 +61,14 @@ const AbortableOperation = shaka.util.AbortableOperation
  * whether it has said this already. Episode transitions are the exception and
  * are printed here: they belong to the video, not to any request.
  *
+ * `give-up` ends the video. `fall-back` ends only SABR, and the format ring
+ * goes on to the legacy URLs.
+ *
  * @typedef RecoveryDecision
  * @type {object}
- * @property {'run-on' | 'refresh' | 'rebuild' | 'reload-page' | 'give-up' | 'abort'} action
+ * @property {'run-on' | 'refresh' | 'rebuild' | 'reload-page' | 'give-up' | 'fall-back' | 'abort'} action
  * @property {?string} log
- * @property {SabrGiveUpError} [error] the verdict itself, for a 'give-up'
+ * @property {SabrGiveUpError | SabrReloadLoopError} [error] the verdict itself, for a 'give-up' or a 'fall-back'
  */
 
 /**
@@ -78,6 +82,24 @@ export class SabrGiveUpError extends Error {
   constructor() {
     super('YouTube did not accept the PO token for this session')
     this.name = 'SabrGiveUpError'
+  }
+}
+
+/**
+ * The server asked for a player reload for longer than the regulator will
+ * keep answering. It says SABR is not working for this session, not that the
+ * video is unplayable: the legacy formats answer over their own URLs. So
+ * unlike `SabrGiveUpError` it travels as an ordinary transport failure, which
+ * the format ring already knows how to read.
+ */
+export class SabrReloadLoopError extends Error {
+  /**
+   * @param {number} seconds how long the server was asking for
+   * @param {number} attempts how many fresh player responses it was given
+   */
+  constructor(seconds, attempts) {
+    super(`YouTube asked for a player reload for ${seconds.toFixed(0)}s across ${attempts} fresh player responses`)
+    this.name = 'SabrReloadLoopError'
   }
 }
 
@@ -174,6 +196,25 @@ const ATTESTATION_PAGE_RELOAD_LIMIT = 1
  * itself an unlimited supply of reloads.
  */
 const ATTESTATION_RECOVERY_SEGMENTS = 10
+
+/**
+ * How long to keep answering `RELOAD_PLAYER_RESPONSE` before dropping to
+ * another format, in real seconds from the first one this session was asked
+ * for.
+ *
+ * A clock, because the count it replaced failed on the 9th of December 2026.
+ * Each reload spent a rung of the ladder, so three emptied it within seconds
+ * of the video opening, and what came after did nothing at all: the server
+ * asked about 1,900 more times and the viewer watched a spinner until shaka's
+ * segment timeout dropped the ring to legacy 360p, minutes late. See
+ * `thoughts/2026-12-09-server-reload-loop.md`.
+ *
+ * 30 seconds is a judgement about how long a viewer waits before 360p beats
+ * waiting, not a measurement. It buys about ten answers, where the old budget
+ * bought two rebuilds: answering in place costs one `/player` round trip
+ * instead of an 8 to 10 second teardown.
+ */
+const SERVER_RELOAD_PATIENCE_SECONDS = 30
 
 /**
  * How long the viewer can keep watching without another byte arriving, in real
@@ -374,6 +415,14 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
     hardReloads: 0,
     pageReloads: 0,
     mediaResponsesSinceReload: 0,
+    /**
+     * When the server first asked this session for a player reload, which
+     * starts the patience clock. Null while it is not asking.
+     * @type {?number}
+     */
+    serverReloadsSince: null,
+    /** Fresh player responses fetched because the server asked */
+    serverReloads: 0,
     /** Whether an episode of this is under way, so its end can be reported */
     recovering: false,
     /**
@@ -394,9 +443,16 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
     ladder.patienceSince = null
   }
 
+  /** Stops the server reload clock and forgets what it counted. */
+  function restoreServerReloadPatience() {
+    ladder.serverReloadsSince = null
+    ladder.serverReloads = 0
+  }
+
   function resetBudget(videoId) {
     ladder.videoId = videoId
     restoreRefreshBudget()
+    restoreServerReloadPatience()
     ladder.hardReloads = 0
     ladder.pageReloads = 0
     ladder.mediaResponsesSinceReload = 0
@@ -526,6 +582,10 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
       )
 
       restoreRefreshBudget()
+
+      // Media proves the last response we were told to fetch was the right
+      // answer, so the next reload is about something else
+      restoreServerReloadPatience()
 
       if (ladder.mediaResponsesSinceReload < ATTESTATION_RECOVERY_SEGMENTS) {
         ladder.mediaResponsesSinceReload += 1
@@ -722,17 +782,22 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
      * The server sent a `RELOAD_PLAYER_RESPONSE` part, which means this
      * playback context is finished and a fresh player response is needed.
      *
-     * It is neither a refusal nor a loop: no waiting will fix it, and the
-     * buffer is beside the point, so this escalates at once. The reference
-     * implementation answers it by re-fetching the player response with the
-     * token the part carries and retrying the same segment, which is what our
-     * session rebuild does, minus the retry.
+     * Neither a refusal nor a loop: waiting cannot fix it and the buffer is
+     * beside the point, so this answers at once. The part hands us a token
+     * for re-fetching the player response, and the reference implementation
+     * installs the new streaming URL and retries the same segment. That is a
+     * credential refresh carrying the token, which keeps the player and the
+     * buffer, so we can afford to do it many times.
      *
-     * When every budget is spent this runs on rather than giving up. The
-     * server asked for a reload, which is not a verdict on the token, and a
-     * spent budget says reloading is not what is wrong; letting the request
-     * run reports whatever the server does next. Reconsider if a capture ever
-     * shows a loop of these.
+     * It used to climb the ladder instead, spending a rebuild on every
+     * reload and then answering `run-on` for as long as the server kept
+     * asking. The comment here asked for a capture showing a loop of these;
+     * the 9th of December 2026 produced one with about 1,900.
+     *
+     * Rebuilding is still reached by the route that needs it: a response
+     * describing different formats cannot be swapped underneath the buffer,
+     * which `decideOnRefreshAbandoned` escalates like any refresh that could
+     * not land.
      *
      * @param {object} facts
      * @param {string} facts.description what the server asked for, for the log
@@ -741,17 +806,51 @@ export function createSabrRegulator({ isRegulated = () => false } = {}) {
      */
     decideOnServerReload({ description, sessionEnded }) {
       if (sessionEnded) {
-        return { action: 'abort', log: null }
+        return { action: 'abort', log: `${RECOVERY_LOG} ${description}, but the session is already ending, so this one is dropped` }
       }
 
-      const escalation = escalate(description)
+      ladder.serverReloadsSince ??= Date.now()
 
-      if (escalation) { return escalation }
+      const secondsAsking = (Date.now() - ladder.serverReloadsSince) / 1000
+
+      if (secondsAsking < SERVER_RELOAD_PATIENCE_SECONDS) {
+        return { action: 'refresh', log: null }
+      }
+
+      endEpisode(`${description} for ${secondsAsking.toFixed(0)}s across ${ladder.serverReloads} fresh player responses, dropping SABR for another format`)
 
       return {
-        action: 'run-on',
-        log: `${RECOVERY_LOG} ${description}, and every reload is spent, so letting the request run`,
+        action: 'fall-back',
+        log: `${RECOVERY_LOG} dropping SABR for this video, so the format ring can try the legacy URLs`,
+        error: new SabrReloadLoopError(secondsAsking, ladder.serverReloads),
       }
+    },
+
+    /**
+     * A player response the server asked for is being fetched. Audio and
+     * video are both told to refresh and only the first starts one, so this
+     * is what counts them.
+     * @param {string} description what the server asked for, for the log
+     * @param {boolean} hasServedMedia whether this session has ever served,
+     * which says whether the reload interrupted playback or prevented it
+     */
+    noteServerReloadAnswered(description, hasServedMedia) {
+      ladder.serverReloads += 1
+
+      if (!ladder.recovering) {
+        ladder.recovering = true
+        playerContext?.onRecoveryStarted?.()
+      }
+
+      const secondsAsking = ladder.serverReloadsSince === null
+        ? 0
+        : (Date.now() - ladder.serverReloadsSince) / 1000
+
+      const where = hasServedMedia
+        ? `${secondsOfPlaybackLeft(playerContext?.getPlayer()).toFixed(1)}s of watching left`
+        : 'nothing served yet'
+
+      console.warn(`${RECOVERY_LOG} ${description}, fetching the one it asked for (attempt ${ladder.serverReloads}, ${secondsAsking.toFixed(0)}s of asking, ${where})`)
     },
   }
 

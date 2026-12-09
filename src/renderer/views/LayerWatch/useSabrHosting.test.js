@@ -2,7 +2,7 @@ import shaka from 'shaka-player'
 import { effectScope, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { SabrGiveUpError } from '../../helpers/player/SabrRegulator'
+import { SabrGiveUpError, SabrReloadLoopError } from '../../helpers/player/SabrRegulator'
 import { showToast } from '../../helpers/utils'
 import { useSabrHosting } from './useSabrHosting'
 
@@ -220,6 +220,20 @@ describe('the end of the ladder', () => {
     expect(hosting.isTransportFailure(giveUp)).toBe(true)
     expect(hosting.isTransportFailure(other)).toBe(true)
     expect(hosting.isTransportFailure(new shaka.util.Error(Severity.CRITICAL, Category.NETWORK, Code.HTTP_ERROR, 'https://example.com/a.mp4'))).toBe(false)
+  })
+
+  it('is not where a server reload loop ends: that one walks the ring', () => {
+    const { hosting } = host(sabrSource())
+    const { Severity, Category, Code } = shaka.util.Error
+
+    const loop = new shaka.util.Error(Severity.CRITICAL, Category.NETWORK, Code.HTTP_ERROR, 'sabr://segment', new SabrReloadLoopError(30, 11))
+
+    // A server that keeps asking for a player reload says nothing about the
+    // video, and on 2026-12-09 the legacy URLs played one it would not serve
+    // over SABR. So this is an ordinary transport failure, and the ring takes
+    // it to the legacy formats rather than the view showing a verdict.
+    expect(hosting.isEndOfLadder(loop)).toBe(false)
+    expect(hosting.isTransportFailure(loop)).toBe(true)
   })
 })
 

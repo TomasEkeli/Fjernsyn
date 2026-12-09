@@ -1806,8 +1806,8 @@ function initSabrScheme(sabrData) {
     sabrAbortController.abort()
     emit('player-reload-requested', reason)
   })
-  sabrStream.onRefreshNeeded(() => {
-    refreshSabrCredentials()
+  sabrStream.onRefreshNeeded(({ reloadPlaybackContext } = {}) => {
+    refreshSabrCredentials(reloadPlaybackContext)
   })
   sabrStream.onHardReloadNeededOnce((payload) => {
     hardReloadSabrSession(payload)
@@ -1826,21 +1826,39 @@ let sabrRefreshInProgress = false
  * the running session, so an untrusted PO token can be replaced without
  * tearing down the player. If the refresh cannot complete, the plugin's
  * parked requests fall back to the full player reload by themselves.
+ *
+ * @param {object} [reloadPlaybackContext] the server's reload token, where a
+ * `RELOAD_PLAYER_RESPONSE` part asked for this. It names the context to
+ * fetch, so the response describes somewhere to continue from.
  */
-async function refreshSabrCredentials() {
+async function refreshSabrCredentials(reloadPlaybackContext) {
   if (sabrRefreshInProgress || !sabrStream) return
   sabrRefreshInProgress = true
 
+  // Held rather than read again below. Fetching credentials is a round trip
+  // to YouTube, and `sabrStream` can change under it: `releaseSabrRegulator`
+  // clears it on every teardown and a rebuild replaces it. Reading it again
+  // threw a TypeError instead of refreshing anything, which left the wall
+  // unanswered and the ladder silent from there on (2026-12-09, attempt 5).
+  const session = sabrStream
+
   try {
-    const formatIdsBefore = sabrStream.getFormatIds()
+    const formatIdsBefore = session.getFormatIds()
 
     /** @type {{ sabrData: object, formatIds: string[] } | null} */
     const result = await new Promise((resolve) => {
-      emit('sabr-refresh-requested', { onResult: resolve })
+      emit('sabr-refresh-requested', { onResult: resolve, reloadPlaybackContext })
     })
 
+    // The player went away, or moved on to a session of its own. Cleanup
+    // rejects whatever was parked, so there is nothing left to answer and
+    // speaking to the old session would only feed something already finished.
+    if (sabrStream !== session) { return }
+
     if (!result) {
-      sabrStream.abandonRefresh(new Error('SABR credential refresh failed'))
+      session.abandonRefresh(new Error(reloadPlaybackContext
+        ? 'the player response the server asked for could not be fetched'
+        : 'SABR credential refresh failed'))
       return
     }
 
@@ -1853,11 +1871,15 @@ async function refreshSabrCredentials() {
       (sabrWallInjectionEnabled && shouldAbandonRefresh())
 
     if (formatsChanged) {
-      sabrStream.abandonRefresh(new Error('SABR formats changed across refresh'))
+      session.abandonRefresh(new Error('SABR formats changed across refresh'))
       return
     }
 
-    sabrStream.refresh(result.sabrData)
+    session.refresh(result.sabrData)
+
+    if (reloadPlaybackContext) {
+      console.warn('[SABR recovery] the player response the server asked for is installed, retrying the segment')
+    }
   } finally {
     sabrRefreshInProgress = false
   }
