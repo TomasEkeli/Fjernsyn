@@ -1,5 +1,6 @@
 import { DBCommunityHandlers } from '../../../datastores/handlers/index'
 import { SyncEvents } from '../../../constants'
+import i18n from '../../i18n/index'
 import { HACKERTUBE_SOURCE_ID, hackerTubeShare } from '../../helpers/communities/hackertube'
 import { fetchHackerTubeBundle } from '../../helpers/communities/hackertubeBundle'
 import { isNewerExport } from '../../helpers/communities/kinds/hackertube'
@@ -8,7 +9,10 @@ import { trySource } from '../../helpers/communities/follow'
 import { createHostMemory, createPeerTubeLinkResolver, knownPeerTubeVideos } from '../../helpers/communities/peertubeLinks'
 import { keepSourceFetch, lastAttemptOf, lastRefreshOf, refreshCommunitySources, refreshIsDue } from '../../helpers/communities/refresh'
 import { sharesToPut } from '../../helpers/communities/shares'
+import { collectionsChanged, collectionsHiddenChanged } from '../../helpers/communities/collectionsChanged'
 import { hiddenSourcesWith } from '../../helpers/communities/sourceChips'
+import { shippedCollectionsToApply, withShippedCollectionsApplied } from '../../helpers/communities/shippedCollections'
+import { readCollections, collectionsHiddenForMembers, collectionsWithout } from '../../helpers/communities/sourceCollections'
 import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '../../helpers/communities/starterSet'
 
 /**
@@ -297,10 +301,12 @@ const actions = {
    * on its way put back meanwhile; and put back as it was if main could not
    * remove it.
    *
+   * Also leaves every collection and its off list. A failed write is logged and leaves it unfollowed.
+   *
    * @param {any} context
    * @param {string} sourceId
    */
-  async unfollowCommunitySource({ state, commit }, sourceId) {
+  async unfollowCommunitySource({ state, commit, rootGetters, dispatch }, sourceId) {
     const held = {
       source: state.communitySources[sourceId],
       shares: Object.values(state.communityShares).filter(share => share.sourceId === sourceId),
@@ -317,6 +323,26 @@ const actions = {
     }
 
     commit('removeCommunitySource', sourceId)
+
+    const collections = collectionsWithout(rootGetters.getCommunitiesCollections, sourceId)
+
+    if (collectionsChanged(rootGetters.getCommunitiesCollections, collections)) {
+      try {
+        await dispatch('updateCommunitiesCollections', collections)
+      } catch (error) {
+        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its collections`, error)
+      }
+    }
+
+    const collectionsHidden = collectionsHiddenForMembers(rootGetters.getCommunitiesCollectionsHidden, collections)
+
+    if (collectionsHiddenChanged(rootGetters.getCommunitiesCollectionsHidden, collectionsHidden)) {
+      try {
+        await dispatch('updateCommunitiesCollectionsHidden', collectionsHidden)
+      } catch (error) {
+        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its collections' off lists`, error)
+      }
+    }
   },
 
   /**
@@ -471,7 +497,9 @@ const actions = {
 /**
  * @param {any} context
  */
-async function openCommunitiesOnce({ state, commit, dispatch }) {
+async function openCommunitiesOnce(context) {
+  const { state, commit, dispatch } = context
+
   if (state.communitiesGrabFailed) {
     await dispatch('grabCommunities')
   }
@@ -489,6 +517,7 @@ async function openCommunitiesOnce({ state, commit, dispatch }) {
     commit('setCommunitiesLoadFailed', false)
 
     await dispatch('applyCommunitiesStarterSet')
+    await applyShippedCollections(context)
 
     // Not followed, as after an unfollow: nothing of its to load
     const source = state.communitySources[HACKERTUBE_SOURCE_ID]
@@ -563,6 +592,65 @@ async function applyStarterSetOnce({ state, rootGetters, dispatch }) {
     // Not listed, the next open applies it again, which follows nothing twice,
     // but follows again any of it unfollowed meanwhile
     console.error('Communities: followed the starter set, but could not mark it offered', error)
+  }
+}
+
+// Each message key is written out because the lint rule forbids building one at run time
+export const SHIPPED_COLLECTION_NAMES = Object.freeze({
+  'shipped:video': () => i18n.global.t('Communities.Shipped Collections.Video'),
+  'shipped:music': () => i18n.global.t('Communities.Shipped Collections.Music'),
+  'shipped:documentaries': () => i18n.global.t('Communities.Shipped Collections.Documentaries'),
+  'shipped:tech': () => i18n.global.t('Communities.Shipped Collections.Tech'),
+})
+
+/**
+ * A failed write is logged and retried on the next open, as nothing is listed as made until written.
+ * A collection already stored under a shipped id is the reader's and is kept.
+ *
+ * @param {any} context
+ */
+async function applyShippedCollections({ state, rootGetters, dispatch }) {
+  const toApply = shippedCollectionsToApply(rootGetters.getCommunitiesShippedCollectionsApplied)
+  if (toApply.length === 0) { return }
+
+  const collections = readCollections(rootGetters.getCommunitiesCollections)
+  const stored = new Set(collections.map(collection => collection.id))
+
+  const unnamed = toApply.filter(collection => !Object.hasOwn(SHIPPED_COLLECTION_NAMES, collection.id)).map(collection => collection.id)
+
+  if (unnamed.length > 0) {
+    console.error(`Communities: no name for the shipped collections ${unnamed.join(', ')}, so they are not made`)
+  }
+
+  let made
+
+  try {
+    made = toApply
+      .filter(collection => !stored.has(collection.id) && !unnamed.includes(collection.id))
+      .map(({ id, sourceIds }) => ({ id, name: SHIPPED_COLLECTION_NAMES[id](), sourceIds }))
+
+    if (made.length > 0) {
+      await dispatch('updateCommunitiesCollections', [...collections, ...made])
+    }
+
+    // an unnamed one stays unlisted, so it is made once named
+    await dispatch('updateCommunitiesShippedCollectionsApplied', withShippedCollectionsApplied(rootGetters.getCommunitiesShippedCollectionsApplied).filter(id => !unnamed.includes(id)))
+  } catch (error) {
+    console.error('Communities: could not make the shipped collections', error)
+    return
+  }
+
+  // Video made means the first application: land on the first collection with a followed source
+  if (rootGetters.getCommunitiesActiveStop === '' && made.some(collection => collection.id === 'shipped:video')) {
+    const landing = made.find(collection => collection.sourceIds.some(sourceId => Object.hasOwn(state.communitySources, sourceId)))
+
+    if (landing !== undefined) {
+      try {
+        await dispatch('updateCommunitiesActiveStop', `collection:${landing.id}`)
+      } catch (error) {
+        console.error(`Communities: made the shipped collections, but could not move to ${landing.id}`, error)
+      }
+    }
   }
 }
 

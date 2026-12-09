@@ -436,6 +436,14 @@ const state = {
   // with its chip on. Only what is shown: every source is fetched whatever
   // these say.
   communitiesSourcesHidden: [],
+  // `{ id, name, sourceIds }` each, in order
+  communitiesCollections: [],
+  // '' for All sources, else `collection:<id>` or `source:<id>`. Machine bound: it changes on every zap
+  communitiesActiveStop: '',
+  // Off chips by collection id, then source id
+  communitiesCollectionsHidden: {},
+  // Shipped collection ids already offered, so a deleted one stays deleted
+  communitiesShippedCollectionsApplied: [],
   // The order of the communities walls: 'votes', 'shared', 'published' or
   // 'views' (helpers/communities/shares.js, COMMUNITY_SORTS)
   communitiesSort: 'votes',
@@ -632,6 +640,8 @@ export const NON_TRANSFERABLE_SETTINGS = new Set([
   // Backup
   'installationId',
   'backupFolder',
+  // Communities
+  'communitiesActiveStop',
 
   /* Depends on process.env.SUPPORTS_LOCAL_API */
   'backendFallback',

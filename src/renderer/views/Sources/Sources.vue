@@ -41,6 +41,107 @@
           @click="importSources"
         />
       </div>
+      <section
+        class="collections"
+        :aria-label="$t('Sources.Collections')"
+      >
+        <h3>
+          {{ $t('Sources.Collections') }}
+        </h3>
+        <ul
+          v-if="collectionRows.length > 0"
+          class="collectionList"
+        >
+          <li
+            v-for="collection in collectionRows"
+            :key="collection.id"
+            class="collection"
+          >
+            <div class="collectionHead">
+              <div class="collectionAbout">
+                <FtInput
+                  v-if="renaming?.id === collection.id"
+                  ref="renameInput"
+                  class="renameInput"
+                  :placeholder="$t('Sources.Collection Name Placeholder')"
+                  :action-button-label="$t('Sources.Rename')"
+                  :force-action-button-icon-name="['fas', 'check']"
+                  :value="renaming.name"
+                  :show-label="false"
+                  @input="renaming.name = $event"
+                  @click="renameCollection(collection.id, $event)"
+                />
+                <span
+                  v-else
+                  class="collectionName"
+                >{{ collection.name }}</span>
+                <p
+                  class="collectionNotice"
+                  role="status"
+                >
+                  {{ collectionNotice.for === collection.id ? collectionNotice.text : '' }}
+                </p>
+                <span class="collectionMembers">{{ collection.memberNames.length > 0 ? collection.memberNames.join(', ') : $t('Sources.Collection Empty') }}</span>
+              </div>
+              <div
+                class="collectionActions"
+                role="group"
+                :aria-label="collection.name"
+              >
+                <FtButton
+                  :ref="button => keepRenameButton(collection.id, button)"
+                  class="renameButton"
+                  :label="$t('Sources.Rename')"
+                  :aria-expanded="renaming?.id === collection.id"
+                  :disabled="!ready"
+                  @click="toggleRename(collection)"
+                />
+                <FtButton
+                  class="editButton"
+                  :label="$t('Sources.Edit Members')"
+                  :aria-expanded="editing === collection.id"
+                  :disabled="!ready"
+                  @click="toggleEdit(collection.id)"
+                />
+                <FtButton
+                  class="deleteButton"
+                  :label="$t('Sources.Delete Collection')"
+                  :disabled="!ready"
+                  @click="deleteAsked = collection"
+                />
+              </div>
+            </div>
+            <FtCheckboxList
+              v-if="editing === collection.id"
+              class="collectionMembersEdit"
+              :title="$t('Sources.Collection Members', { name: collection.name })"
+              :labels="sources.map(source => source.name)"
+              :values="sources.map(source => source._id)"
+              :model-value="collection.memberIds"
+              @update:model-value="setCollectionMembers(collection.id, $event)"
+            />
+          </li>
+        </ul>
+        <div class="newCollection">
+          <FtInput
+            class="newCollectionInput"
+            :placeholder="$t('Sources.Collection Name Placeholder')"
+            :action-button-label="$t('Sources.New Collection')"
+            :force-action-button-icon-name="['fas', 'plus']"
+            :value="newCollectionName"
+            :disabled="!ready"
+            :show-label="false"
+            @input="newCollectionName = $event"
+            @click="makeCollection"
+          />
+          <p
+            class="collectionNotice"
+            role="status"
+          >
+            {{ collectionNotice.for === NEW_COLLECTION ? collectionNotice.text : '' }}
+          </p>
+        </div>
+      </section>
       <FtLoader
         v-if="!ready"
       />
@@ -90,6 +191,14 @@
       :is-first-option-destructive="true"
       @click="handleUnfollowPrompt"
     />
+    <FtPrompt
+      v-if="deleteAsked !== null"
+      :label="$t('Sources.Delete Collection Prompt', { name: deleteAsked.name })"
+      :option-names="[$t('Sources.Delete Collection'), $t('Cancel')]"
+      :option-values="['delete', 'cancel']"
+      :is-first-option-destructive="true"
+      @click="handleDeletePrompt"
+    />
   </div>
 </template>
 
@@ -99,6 +208,7 @@ import { useI18n } from 'vue-i18n'
 
 import FtButton from '../../components/FtButton/FtButton.vue'
 import FtCard from '../../components/ft-card/ft-card.vue'
+import FtCheckboxList from '../../components/FtCheckboxList/FtCheckboxList.vue'
 import FtInput from '../../components/FtInput/FtInput.vue'
 import FtLoader from '../../components/FtLoader/FtLoader.vue'
 import FtPrompt from '../../components/FtPrompt/FtPrompt.vue'
@@ -106,8 +216,10 @@ import FtPrompt from '../../components/FtPrompt/FtPrompt.vue'
 import store from '../../store/index'
 
 import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
+import { collectionsChanged, collectionsHiddenChanged } from '../../helpers/communities/collectionsChanged'
 import { sourceInstance, sourceKindLabel } from '../../helpers/communities/sourceLabels'
 import { sourcesByName } from '../../helpers/communities/sourceChips'
+import { ALL_STOP_ID, readCollections, collectionsHiddenForMembers, sourceStops } from '../../helpers/communities/sourceCollections'
 import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileWithPicker } from '../../helpers/utils'
 
 /**
@@ -124,6 +236,8 @@ import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileW
  * not bring the older ones back.
  *
  * Each source opens its own page (`views/CommunitySource`).
+ *
+ * Unfollowing a source removes it from every collection, in the store.
  *
  * The followed sources export as an OPML file, and an OPML file imports,
  * following every source in it a kind recognises and is not followed
@@ -321,6 +435,192 @@ async function importSources() {
     showToast(t('Sources.Import Failed'))
   } finally {
     importing.value = false
+  }
+}
+
+/** @returns {import('../../helpers/communities/sourceCollections').SourceCollection[]} */
+function storedCollections() {
+  return readCollections(store.getters.getCommunitiesCollections)
+}
+
+// `sourceIds` also lists sources not followed, so `memberIds` is only the followed ones
+const collectionRows = computed(() => storedCollections().map(collection => ({
+  ...collection,
+  memberIds: sources.value.filter(source => collection.sourceIds.includes(source._id)).map(source => source._id),
+  memberNames: sources.value.filter(source => collection.sourceIds.includes(source._id)).map(source => source.name),
+})))
+
+const newCollectionName = ref('')
+
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} */
+const renaming = ref(null)
+
+/** @type {import('vue').Ref<string | null>} */
+const editing = ref(null)
+
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} */
+const deleteAsked = ref(null)
+
+/**
+ * Also cuts the off lists to the members left, so a source taken out and put back has its pill on.
+ *
+ * @param {import('../../helpers/communities/sourceCollections').SourceCollection[]} next
+ * @returns {Promise<boolean>}
+ */
+async function writeCollections(next) {
+  try {
+    if (collectionsChanged(store.getters.getCommunitiesCollections, next)) {
+      await store.dispatch('updateCommunitiesCollections', next)
+    }
+
+    const hidden = collectionsHiddenForMembers(store.getters.getCommunitiesCollectionsHidden, next)
+
+    if (collectionsHiddenChanged(store.getters.getCommunitiesCollectionsHidden, hidden)) {
+      await store.dispatch('updateCommunitiesCollectionsHidden', hidden)
+    }
+
+    return true
+  } catch (error) {
+    console.error('Sources: could not write the collections', error)
+    showToast(t('Sources.Collections Failed'))
+    return false
+  }
+}
+
+// a ref in a v-for is an array
+const renameInputs = useTemplateRef('renameInput')
+
+/** @type {Map<string, any>} */
+const renameButtons = new Map()
+
+/**
+ * @param {string} id
+ * @param {any} button
+ */
+function keepRenameButton(id, button) {
+  if (button === null) {
+    renameButtons.delete(id)
+  } else {
+    renameButtons.set(id, button)
+  }
+}
+
+// stands for the new collection's field, where a collection id stands for its rename field
+const NEW_COLLECTION = ''
+
+/**
+ * @type {import('vue').Ref<{ for: string | null, text: string }>}
+ */
+const collectionNotice = ref({ for: null, text: '' })
+
+/**
+ * @param {string} field NEW_COLLECTION, or a collection id
+ */
+function refuseBlankName(field) {
+  collectionNotice.value = { for: field, text: t('Sources.Collection Name Blank') }
+}
+
+async function makeCollection() {
+  const name = newCollectionName.value.trim()
+
+  if (!ready.value) { return }
+
+  if (name === '') {
+    refuseBlankName(NEW_COLLECTION)
+    return
+  }
+
+  collectionNotice.value = { for: null, text: '' }
+
+  if (await writeCollections([...storedCollections(), { id: crypto.randomUUID(), name, sourceIds: [] }])) {
+    newCollectionName.value = ''
+  }
+}
+
+/**
+ * @param {{ id: string, name: string }} collection
+ */
+async function toggleRename(collection) {
+  collectionNotice.value = { for: null, text: '' }
+
+  if (renaming.value?.id === collection.id) {
+    renaming.value = null
+    return
+  }
+
+  renaming.value = { id: collection.id, name: collection.name }
+
+  await nextTick()
+  renameInputs.value?.[0]?.focus()
+}
+
+/**
+ * @param {string} id
+ */
+function toggleEdit(id) {
+  editing.value = editing.value === id ? null : id
+}
+
+/**
+ * @param {string} id
+ * @param {string} text
+ */
+async function renameCollection(id, text) {
+  const name = text.trim()
+
+  if (name === '') {
+    refuseBlankName(id)
+    return
+  }
+
+  collectionNotice.value = { for: null, text: '' }
+
+  if (await writeCollections(storedCollections().map(collection => collection.id === id ? { ...collection, name } : collection))) {
+    renaming.value = null
+
+    // focus would otherwise drop to the page
+    await nextTick()
+    renameButtons.get(id)?.$el.focus()
+  }
+}
+
+/**
+ * @param {string} id
+ * @param {string[]} memberIds
+ */
+async function setCollectionMembers(id, memberIds) {
+  const followed = new Set(sources.value.map(source => source._id))
+
+  await writeCollections(storedCollections().map(collection => collection.id === id
+    ? { ...collection, sourceIds: [...memberIds, ...collection.sourceIds.filter(sourceId => !followed.has(sourceId))] }
+    : collection
+  ))
+}
+
+/**
+ * @param {'delete' | 'cancel' | null} answer
+ */
+async function handleDeletePrompt(answer) {
+  const asked = deleteAsked.value
+  deleteAsked.value = null
+
+  if (answer !== 'delete' || asked === null) { return }
+
+  const stored = storedCollections()
+  const stop = sourceStops([], stored).find(candidate => candidate.collectionId === asked.id)
+  const wasActive = stop !== undefined && stop._id === store.getters.getCommunitiesActiveStop
+
+  if (!await writeCollections(stored.filter(collection => collection.id !== asked.id))) { return }
+
+  if (editing.value === asked.id) { editing.value = null }
+  if (renaming.value?.id === asked.id) { renaming.value = null }
+
+  if (wasActive) {
+    try {
+      await store.dispatch('updateCommunitiesActiveStop', ALL_STOP_ID)
+    } catch (error) {
+      console.error('Sources: could not leave the deleted collection\'s stop', error)
+    }
   }
 }
 

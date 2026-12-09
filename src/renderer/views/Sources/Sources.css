@@ -31,6 +31,71 @@
   margin-block-end: 16px;
 }
 
+/* The collections, above the followed sources */
+.collections {
+  margin-block-end: 16px;
+}
+
+.collectionList {
+  list-style: none;
+  margin-block: 0 12px;
+  margin-inline: 0;
+  padding: 0;
+}
+
+.collection {
+  border-block-start: 1px solid var(--scrollbar-color);
+  padding-block: 8px;
+}
+
+.collectionHead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.collectionAbout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.collectionName {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.collectionMembers {
+  color: var(--tertiary-text-color);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.collectionActions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.renameInput,
+.newCollectionInput {
+  max-inline-size: 640px;
+}
+
+/* Why a name was refused, beside the field it was typed into */
+.collectionNotice {
+  font-size: 0.85rem;
+  margin-block: 0;
+}
+
+.collectionMembersEdit {
+  margin-block-start: 8px;
+}
+
 .message {
   color: var(--tertiary-text-color);
 }

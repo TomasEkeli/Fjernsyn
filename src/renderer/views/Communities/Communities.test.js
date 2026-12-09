@@ -9,6 +9,7 @@ import FtLoader from '../../components/FtLoader/FtLoader.vue'
 import FtRefreshWidget from '../../components/FtRefreshWidget/FtRefreshWidget.vue'
 import FtToggleChip from '../../components/FtToggleChip/FtToggleChip.vue'
 import Communities from './Communities.vue'
+import CommunitiesWall from '../../components/CommunitiesWall/CommunitiesWall.vue'
 import CommunitiesVoteBadge from '../../components/CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import { ThumbnailBadgeProbe } from '../../testing/thumbnailBadgeProbe'
 
@@ -29,8 +30,12 @@ vi.mock('../../store/index', async () => {
         getCommunitiesLastRefreshAt: null,
         getCommunitiesRefreshFailures: [],
         getCommunitiesSourcesHidden: [],
+        getCommunitiesCollections: [],
+        getCommunitiesActiveStop: '',
+        getCommunitiesCollectionsHidden: {},
         getCommunitiesSort: 'votes',
         getCommunitiesSortDescending: true,
+        isAnyPromptOpen: false,
         getHideWatchedSubs: false,
         getHistoryCacheById: {},
         getHideAiVideos: false,
@@ -77,11 +82,13 @@ function share(index, votes) {
 /**
  * @param {object} [options]
  * @param {import('vue').Component | true} [options.list] what stands in for the wall's list
+ * @param {Element} [options.attachTo]
  */
-function mountCommunities({ list = true } = {}) {
+function mountCommunities({ list = true, attachTo } = {}) {
   return mountWithApp(Communities, {
     store,
     stubs: { FtElementList: list, FtAutoLoadNextPageWrapper: false },
+    attachTo,
   })
 }
 
@@ -108,6 +115,9 @@ describe('Communities', () => {
     store.setGetter('getCommunitiesLastRefreshAt', null)
     store.setGetter('getCommunitiesRefreshFailures', [])
     store.setGetter('getCommunitiesSourcesHidden', [])
+    store.setGetter('getCommunitiesCollections', [])
+    store.setGetter('getCommunitiesActiveStop', '')
+    store.setGetter('getCommunitiesCollectionsHidden', {})
     store.setGetter('getCommunitiesSort', 'votes')
     store.setGetter('getCommunitiesSortDescending', true)
     store.setGetter('getHideWatchedSubs', false)
@@ -490,10 +500,132 @@ describe('Communities', () => {
     })
 
     /** @param {import('@vue/test-utils').VueWrapper} wrapper */
-    const sourceChips = wrapper => wrapper.find('.chipRow').findAllComponents(FtToggleChip)
+    const sourceChips = wrapper => wrapper.findAllComponents(FtToggleChip).filter(chip => chip.element.closest('.chipRow') !== null)
 
     /** @param {import('@vue/test-utils').VueWrapper} wrapper */
     const order = wrapper => listed(wrapper).map(video => video.videoId)
+
+    describe('the stops', () => {
+      const ALPHA = { _id: 'a', kind: 'lemmy', name: 'Alpha' }
+      const BETA = { _id: 'b', kind: 'lemmy', name: 'Beta' }
+
+      /**
+       * @param {object} [options]
+       * @param {object[]} [options.sources]
+       * @param {object[]} [options.collections]
+       * @param {string} [options.activeStop]
+       */
+      function mountOnStop({ sources = [ALPHA, BETA], collections = [], activeStop = '' } = {}) {
+        store.setGetter('getCommunitySources', sources)
+        store.setGetter('getCommunitiesCollections', collections)
+        store.setGetter('getCommunitiesActiveStop', activeStop)
+        return mountCommunities()
+      }
+
+      const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
+
+      it('shows only the active collection\'s sources as pills', async () => {
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'collection:s1' })
+        await flushPromises()
+
+        expect(sourceChips(wrapper).map(chip => chip.props('label'))).toEqual(['Alpha'])
+      })
+
+      it('shows no pills on a single source stop', async () => {
+        const wrapper = mountOnStop({ activeStop: 'source:a' })
+        await flushPromises()
+
+        expect(sourceChips(wrapper)).toHaveLength(0)
+      })
+
+      it('writes a pill under a collection to that collection\'s own hidden list', async () => {
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a', 'b'] }], activeStop: 'collection:s1' })
+        await flushPromises()
+
+        sourceChips(wrapper)[0].vm.$emit('toggle')
+        await flushPromises()
+
+        expect(store.dispatched).toContainEqual({ type: 'updateCommunitiesCollectionsHidden', payload: { s1: ['a'] } })
+        expect(store.dispatched.some(call => call.type === 'updateCommunitiesSourcesHidden')).toBe(false)
+      })
+
+      it('zaps to the next stop on ctrl+right and the previous on ctrl+left', async () => {
+        mountOnStop({ collections: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', ctrlKey: true }))
+        await flushPromises()
+
+        expect(store.dispatched).toEqual([
+          { type: 'updateCommunitiesActiveStop', payload: 'collection:s1' },
+          { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
+        ])
+      })
+
+      it('does not zap on a key held down, while typing, or without ctrl', async () => {
+        mountOnStop({ collections: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        const held = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, repeat: true, cancelable: true })
+        document.dispatchEvent(held)
+        expect(held.defaultPrevented).toBe(true)
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+
+        const input = document.createElement('input')
+        input.classList.add('ft-input')
+        document.body.appendChild(input)
+        input.focus()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
+        input.remove()
+
+        expect(store.dispatched).toEqual([])
+      })
+
+      it('does not zap while a select has focus, nor while a prompt is open, and leaves the key to them', async () => {
+        mountOnStop({ collections: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        const select = document.createElement('select')
+        document.body.appendChild(select)
+        select.focus()
+        const inSelect = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+        select.dispatchEvent(inSelect)
+        select.remove()
+
+        store.setGetter('isAnyPromptOpen', true)
+        const underPrompt = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+        document.body.dispatchEvent(underPrompt)
+        store.setGetter('isAnyPromptOpen', false)
+
+        expect(store.dispatched).toEqual([])
+        expect([inSelect.defaultPrevented, underPrompt.defaultPrevented]).toEqual([false, false])
+      })
+
+      it('does not zap on a source\'s own page', async () => {
+        store.setGetter('getCommunitySources', [ALPHA, BETA])
+        store.setGetter('getCommunitiesCollections', MUSIC)
+        mountWithApp(CommunitiesWall, { store, props: { sourceId: 'a', title: 'Alpha' }, stubs: { FtElementList: true, FtAutoLoadNextPageWrapper: false } })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
+        await flushPromises()
+
+        expect(store.dispatched.some(call => call.type === 'updateCommunitiesActiveStop')).toBe(false)
+      })
+
+      it('says no source is shown on a collection whose members were all unfollowed, rather than nothing shared', async () => {
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['gone'] }], activeStop: 'collection:s1' })
+        await flushPromises()
+
+        expect(wrapper.find('.message').text()).toBe('This collection has no followed source. Edit it on the Sources page.')
+      })
+    })
 
     it('has a chip per followed source, by name, each on until switched off', async () => {
       store.setGetter('getCommunitiesSourcesHidden', [LEMMY_A._id])

@@ -339,6 +339,26 @@ Communities:
   Sources Shown: Sources shown
   # Instead of the wall, when every source's chip is off
   No Sources Shown: No source is shown. Switch one on above.
+  # Instead of the wall, when the stop is a collection and none of its sources is
+  # followed any more, so that there is no chip to switch on
+  Collection Empty: This collection has no followed source. Edit it on the Sources page.
+  # The name of the first stop of the switcher in the top bar, and of its
+  # list, the one that shows every followed source
+  All Sources: All sources
+  # The title of the list of stops the switcher opens, as Profile Select is of
+  # the profile selector it stands in for
+  Stop Select: Collection Select
+  # The same on a source's page, where the switcher lists the followed sources
+  Source Select: Source Select
+  # The titles of the triangles either side of the switcher, which zap to the
+  # stop before or after the one shown, or to the source before or after on a
+  # source's page. {stop} is that stop's or source's name
+  'Previous Stop: {stop}': 'Previous: {stop}'
+  'Next Stop: {stop}': 'Next: {stop}'
+  # The title of the switcher's button, which opens the list of stops
+  Toggle Stop List: Choose what the wall shows
+  # The same on a source's page, where it opens the list of followed sources
+  Toggle Source List: Choose a source
   # Beside the select choosing the wall's order
   Sort By: Sort by
   # The wall's orders, each the most or the newest first
@@ -375,6 +395,14 @@ Communities:
     # On a source's page: the link to the post or comment that shared the
     # video, which opens in the browser
     Discussion: Open the discussion
+  # The names of the collections Fjernsyn ships for the sources it follows by itself.
+  # The reader can rename them afterwards, and a collection keeps the name it was
+  # made with
+  Shipped Collections:
+    Video: Video
+    Music: Music
+    Documentaries: Documentaries
+    Tech: Tech
 # The list of sources Communities follows (HackerTube, Lemmy communities), where
 # one is followed by pasting its address, and each source's own page
 Sources:
@@ -410,6 +438,30 @@ Sources:
   # Sources page, named as the top bar names it
   Not Followed: 'This source is not followed. {sources} lists those that are.'
   Read Failed: The followed sources could not be read.
+  # The heading of the collections, above the followed sources
+  Collections: Collections
+  # The button, and its tooltip, that makes a collection of the name typed beside it
+  # (the field's placeholder is Collection Name Placeholder)
+  New Collection: New collection
+  # In the field that names a collection, when making one or renaming one
+  Collection Name Placeholder: Name of the collection
+  # Beside the field that names a collection, when it is made or renamed with a blank name
+  Collection Name Blank: A collection needs a name.
+  # The button on a collection that lets its name be typed over, and its tooltip
+  Rename: Rename
+  # The button on a collection that opens the list of sources to tick for it
+  Edit Members: Edit sources
+  # The button on a collection that deletes it
+  Delete Collection: Delete
+  # The question before a collection is deleted. {name} is the collection's name
+  Delete Collection Prompt: 'Delete {name}?'
+  # The title of the list of sources to tick for a collection. {name} is the collection's name
+  Collection Members: 'Sources in {name}'
+  # Under a collection's name, when none of its sources is followed: the collection is new,
+  # or the sources it had have been unfollowed
+  Collection Empty: No followed source is in this collection.
+  # A toast, when the collections could not be saved
+  Collections Failed: Could not save the collections
   # The buttons that write the followed sources to an OPML file, and follow
   # the sources an OPML file lists
   Export: Export
@@ -2066,6 +2118,9 @@ KeyboardShortcutPrompt:
   Focus Secondary Search: Focus on the secondary search bar (if one is present)
   Next Profile: Switch to the next profile (on the Subscriptions page)
   Previous Profile: Switch to the previous profile (on the Subscriptions page)
+  # The same keys as the two above: they step profiles on the Subscriptions page, stops on Communities and sources on a source's own page
+  Next Stop: Show the next collection of sources (on the Communities page) or the next source (on a source's page)
+  Previous Stop: Show the previous collection of sources (on the Communities page) or the previous source (on a source's page)
   Captions: Toggle captions ON/OFF
   Stats: Show video statistics
   Fullscreen: Toggle fullscreen

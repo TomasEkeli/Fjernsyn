@@ -118,6 +118,12 @@
       v-if="!ready || loading"
     />
     <p
+      v-else-if="collectionEmpty"
+      class="message"
+    >
+      {{ $t('Communities.Collection Empty') }}
+    </p>
+    <p
       v-else-if="noSourceShown"
       class="message"
     >
@@ -186,7 +192,9 @@ import { categoryAreas, categoryOf, withCategory } from '../../helpers/communiti
 import { HACKERTUBE_SOURCE_ID } from '../../helpers/communities/hackertube'
 import { shippedHackerTubeTaxonomy } from '../../helpers/communities/hackertubeBundle'
 import { communitySortOf, wallVideos } from '../../helpers/communities/shares'
-import { hiddenSourcesWith, shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
+import { shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
+import { activeStop, hiddenForStop, hiddenWithStop, neighbourStop, sourceStops, stopSources } from '../../helpers/communities/sourceCollections'
+import { zapStepForKey } from '../../helpers/profileZapping'
 import { aiIsShown, withAiPreference } from '../../helpers/aiShown'
 import { setWatchedShown, watchedIsShown, withWatchedPreference } from '../../helpers/watchedShown'
 import { THUMBNAIL_BADGE } from '../../helpers/thumbnailBadge'
@@ -218,7 +226,7 @@ import { KeyboardShortcuts } from '../../../constants'
  * channel.
  *
  * The control row is the subscriptions page's and Explore's. On Communities
- * it starts with a chip per followed source, saying whose videos are on the
+ * it starts with a chip per source under the stop, saying whose videos are on the
  * wall (helpers/communities/sourceChips.js); a source's page has none, as it
  * is one source's wall. Then the refresh widget, which says how fresh the
  * wall is, or what is being done to it, the refresh or the crawl, with how
@@ -288,25 +296,36 @@ const bundleFailed = computed(() => {
 })
 
 /**
- * The chips: one per source followed, by name
+ * @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop>}
+ */
+const stop = computed(() => {
+  return activeStop(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections), store.getters.getCommunitiesActiveStop)
+})
+
+/**
+ * @type {import('vue').ComputedRef<import('../../helpers/communities/shares').Source[]>}
+ */
+const stopMembers = computed(() => stopSources(stop.value, store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
+
+/**
+ * The chips: one per source under the stop, by name
  *
  * @type {import('vue').ComputedRef<import('../../helpers/communities/shares').Source[]>}
  */
-const chips = computed(() => sourcesByName(store.getters.getCommunitySources))
+const chips = computed(() => sourcesByName(stopMembers.value))
 
 /**
- * Whether the row has chips: on Communities, with any source followed; a
- * source's page is one source's wall, and has none
+ * Whether the row has chips: none on a source's page or under a single source stop
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
-const chipsShown = computed(() => props.sourceId === null && chips.value.length > 0)
+const chipsShown = computed(() => props.sourceId === null && stop.value.kind !== 'source' && chips.value.length > 0)
 
 /**
  * The sources whose shares count on this wall: the source's own on its page,
  * whatever its chip on Communities says; and on Communities every source
- * followed whose chip is on, so that a share of a source unfollowed while it
- * was being written never shows
+ * under the stop whose chip is on, so that a share of a source unfollowed
+ * while it was being written never shows
  *
  * @type {import('vue').ComputedRef<Set<string>>}
  */
@@ -315,29 +334,49 @@ const shownSources = computed(() => {
     return new Set([props.sourceId])
   }
 
-  return shownSourceIds(store.getters.getCommunitySources, store.getters.getCommunitiesSourcesHidden)
+  const hidden = hiddenForStop(stop.value, store.getters.getCommunitiesSourcesHidden, store.getters.getCommunitiesCollectionsHidden)
+
+  return shownSourceIds(stopMembers.value, hidden)
 })
 
 /**
  * @param {string} sourceId
  */
 function toggleSource(sourceId) {
-  const hidden = store.getters.getCommunitiesSourcesHidden
-  store.dispatch('updateCommunitiesSourcesHidden', hiddenSourcesWith(hidden, sourceId, !shownSources.value.has(sourceId)))
-    .catch((error) => {
-      console.error(`Communities: could not keep the chip of ${sourceId}`, error)
-    })
+  const { sourcesHidden, collectionsHidden } = hiddenWithStop(
+    stop.value,
+    store.getters.getCommunitiesSourcesHidden,
+    store.getters.getCommunitiesCollectionsHidden,
+    sourceId,
+    !shownSources.value.has(sourceId),
+  )
+
+  let kept
+  if (stop.value.kind === 'collection') {
+    kept = store.dispatch('updateCommunitiesCollectionsHidden', collectionsHidden)
+  } else if (stop.value.kind === 'all') {
+    kept = store.dispatch('updateCommunitiesSourcesHidden', sourcesHidden)
+  } else {
+    return
+  }
+
+  kept.catch((error) => {
+    console.error(`Communities: could not keep the chip of ${sourceId}`, error)
+  })
 }
 
 /**
- * Whether every chip is off on Communities, with sources followed, which
+ * Whether every chip is off on Communities, with sources under the stop, which
  * "nothing shared" would explain wrongly
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
 const noSourceShown = computed(() => {
-  return props.sourceId === null && store.getters.getCommunitySources.length > 0 && shownSources.value.size === 0
+  return props.sourceId === null && stopMembers.value.length > 0 && shownSources.value.size === 0
 })
+
+/** @type {import('vue').ComputedRef<boolean>} no chip to switch on, so "no source is shown" would mislead */
+const collectionEmpty = computed(() => props.sourceId === null && stop.value.kind === 'collection' && stopMembers.value.length === 0)
 
 /**
  * The wall's order, kept as a setting, so that it is the same on Communities
@@ -596,6 +635,35 @@ function refresh() {
 }
 
 /**
+ * Ctrl+Left and Ctrl+Right. A source's page steps between sources instead (views/CommunitySource).
+ *
+ * @param {KeyboardEvent} event
+ * @param {1 | -1} step
+ */
+function zapStop(event, step) {
+  const target = event.target
+  if (target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+    return
+  }
+
+  if (store.getters.isAnyPromptOpen) {
+    return
+  }
+
+  event.preventDefault()
+
+  if (event.repeat) { return }
+
+  const next = neighbourStop(store.getters.getCommunitySources, store.getters.getCommunitiesCollections, store.getters.getCommunitiesActiveStop, step)
+  if (next) {
+    store.dispatch('updateCommunitiesActiveStop', next._id).catch((error) => {
+      console.error('Communities: could not keep the stop', error)
+    })
+  }
+}
+
+/**
  * R and F5 refresh, as on the subscriptions page and Explore
  *
  * @param {KeyboardEvent} event
@@ -603,6 +671,14 @@ function refresh() {
 function keyboardShortcutHandler(event) {
   if (document.activeElement?.classList.contains('ft-input')) {
     return
+  }
+
+  if (props.sourceId === null) {
+    const step = zapStepForKey(event)
+    if (step !== 0) {
+      zapStop(event, step)
+      return
+    }
   }
 
   // Avoid handling events due to user holding a key (not released)

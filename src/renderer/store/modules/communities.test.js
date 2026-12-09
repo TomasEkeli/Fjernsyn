@@ -9,7 +9,9 @@ import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
 import { wallVideos } from '../../helpers/communities/shares'
 import { STARTER_SOURCE_IDS, starterSources } from '../../helpers/communities/starterSet'
 import { SyncEvents } from '../../../constants'
-import communities from './communities'
+import { loadEnUSMessages } from '../../testing/i18n'
+import { SHIPPED_COLLECTIONS, shippedCollectionsToApply, withShippedCollectionsApplied } from '../../helpers/communities/shippedCollections'
+import communities, { SHIPPED_COLLECTION_NAMES } from './communities'
 
 // A real feed of lemmy.cafe's mealtimevideos, trimmed to two posts
 import mealtimeTopWeek from '../../helpers/communities/kinds/fixtures/lemmy.cafe--mealtimevideos-topweek.xml?raw'
@@ -37,11 +39,22 @@ vi.mock('../../helpers/communities/hackertubeBundle', () => ({
   fetchHackerTubeBundle: vi.fn(),
 }))
 
+vi.mock('../../i18n/index', () => ({ default: { global: { t: key => key } } }))
+
 // The starter set is HackerTube alone, but where a test follows more
 vi.mock('../../helpers/communities/starterSet', async (importOriginal) => {
   const actual = await importOriginal()
   const { hackerTubeSource } = await import('../../helpers/communities/hackertube')
   return { ...actual, starterSources: vi.fn(now => [hackerTubeSource(now)]) }
+})
+
+vi.mock('../../helpers/communities/shippedCollections', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    shippedCollectionsToApply: vi.fn(actual.shippedCollectionsToApply),
+    withShippedCollectionsApplied: vi.fn(actual.withShippedCollectionsApplied),
+  }
 })
 
 /** @param {number} now */
@@ -76,7 +89,7 @@ const settingsOf = new WeakMap()
 /** @param {object} state */
 function settingsFor(state) {
   if (!settingsOf.has(state)) {
-    settingsOf.set(state, { communitiesStarterSourcesOffered: [], communitiesStarterSetDone: false, communitiesSourcesHidden: [] })
+    settingsOf.set(state, { communitiesStarterSourcesOffered: [], communitiesStarterSetDone: false, communitiesSourcesHidden: [], communitiesCollections: [], communitiesCollectionsHidden: {}, communitiesShippedCollectionsApplied: [], communitiesActiveStop: '' })
   }
   return settingsOf.get(state)
 }
@@ -87,10 +100,20 @@ const updateStarterSourcesOffered = vi.fn(async (settings, value) => { settings.
 /** Likewise, for the sources whose chips are off */
 const updateSourcesHidden = vi.fn(async (settings, value) => { settings.communitiesSourcesHidden = value })
 
+const updateCollections = vi.fn(async (settings, value) => { settings.communitiesCollections = value })
+const updateCollectionsHidden = vi.fn(async (settings, value) => { settings.communitiesCollectionsHidden = value })
+
+const updateShippedCollectionsApplied = vi.fn(async (settings, value) => { settings.communitiesShippedCollectionsApplied = value })
+const updateActiveStop = vi.fn(async (settings, value) => { settings.communitiesActiveStop = value })
+
 /** The settings module's updaters, by action */
 const SETTINGS_UPDATERS = {
   updateCommunitiesStarterSourcesOffered: updateStarterSourcesOffered,
   updateCommunitiesSourcesHidden: updateSourcesHidden,
+  updateCommunitiesCollections: updateCollections,
+  updateCommunitiesCollectionsHidden: updateCollectionsHidden,
+  updateCommunitiesShippedCollectionsApplied: updateShippedCollectionsApplied,
+  updateCommunitiesActiveStop: updateActiveStop,
 }
 
 function contextFor(state) {
@@ -102,6 +125,10 @@ function contextFor(state) {
       get getCommunitiesStarterSourcesOffered() { return settings.communitiesStarterSourcesOffered },
       get getCommunitiesStarterSetDone() { return settings.communitiesStarterSetDone },
       get getCommunitiesSourcesHidden() { return settings.communitiesSourcesHidden },
+      get getCommunitiesCollections() { return settings.communitiesCollections },
+      get getCommunitiesCollectionsHidden() { return settings.communitiesCollectionsHidden },
+      get getCommunitiesShippedCollectionsApplied() { return settings.communitiesShippedCollectionsApplied },
+      get getCommunitiesActiveStop() { return settings.communitiesActiveStop },
     },
     commit: (type, payload) => communities.mutations[type](state, payload),
     dispatch: (type, payload) => Object.hasOwn(SETTINGS_UPDATERS, type)
@@ -675,6 +702,146 @@ describe('the Communities store', () => {
         expect(updateStarterSourcesOffered).not.toHaveBeenCalled()
         expect(Object.hasOwn(state.communitySources, 'lemmy:metal@lemmy.world')).toBe(false)
       })
+    })
+  })
+
+  describe('the shipped collections', () => {
+    const SHIPPED_IDS = ['shipped:documentaries', 'shipped:music', 'shipped:tech', 'shipped:video']
+    const EXISTING = { id: 's1', name: 'Mine', sourceIds: ['lemmy:mine@example.org'] }
+
+    function followVideoStarter(state) {
+      state.communitySources['lemmy:mealtimevideos@lemmy.cafe'] = { _id: 'lemmy:mealtimevideos@lemmy.cafe', kind: 'lemmy', followedAt: 1 }
+    }
+
+    it('makes the shipped collections on open, keeping any collection already there', async () => {
+      const state = freshState()
+      settingsFor(state).communitiesCollections = [EXISTING]
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateCollections).toHaveBeenCalledTimes(1)
+      const [, collections] = updateCollections.mock.calls[0]
+      expect(collections.map(collection => collection.id)).toEqual(['s1', 'shipped:video', 'shipped:music', 'shipped:documentaries', 'shipped:tech'])
+      expect(collections[0]).toEqual(EXISTING)
+      expect(collections[1]).toMatchObject({ name: 'Communities.Shipped Collections.Video' })
+      expect(collections.slice(1).map(collection => collection.name)).toEqual(['Communities.Shipped Collections.Video', 'Communities.Shipped Collections.Music', 'Communities.Shipped Collections.Documentaries', 'Communities.Shipped Collections.Tech'])
+      expect(settingsFor(state).communitiesShippedCollectionsApplied).toEqual(SHIPPED_IDS)
+    })
+
+    it('makes a shipped collection only once, so a deleted one stays deleted', async () => {
+      const state = freshState()
+      settingsFor(state).communitiesShippedCollectionsApplied = SHIPPED_IDS
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateCollections).not.toHaveBeenCalled()
+      expect(updateShippedCollectionsApplied).not.toHaveBeenCalled()
+      expect(settingsFor(state).communitiesCollections).toEqual([])
+    })
+
+    it('lands on Video the first time, when no stop was ever chosen', async () => {
+      const state = freshState()
+      followVideoStarter(state)
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'collection:shipped:video')
+    })
+
+    it('lands on the first collection with a followed source when no video starter is followed', async () => {
+      const state = freshState()
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateActiveStop).toHaveBeenCalledTimes(1)
+      expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'collection:shipped:tech')
+    })
+
+    it('stays on All sources when no shipped collection has a followed source', async () => {
+      const state = freshState()
+      starterSources.mockImplementationOnce(() => [])
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesCollections).toHaveLength(4)
+      expect(updateActiveStop).not.toHaveBeenCalled()
+    })
+
+    it('leaves a chosen stop alone', async () => {
+      const state = freshState()
+      settingsFor(state).communitiesActiveStop = 'collection:s1'
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateActiveStop).not.toHaveBeenCalled()
+      expect(settingsFor(state).communitiesCollections.map(collection => collection.id)).toContain('shipped:video')
+    })
+
+    it('leaves sources outside the shipped collections uncategorised', async () => {
+      const state = freshState()
+      state.communitySources['lemmy:mine@example.org'] = { _id: 'lemmy:mine@example.org', kind: 'lemmy', followedAt: 1 }
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesCollections.flatMap(collection => collection.sourceIds)).not.toContain('lemmy:mine@example.org')
+    })
+
+    it('keeps a collection already stored under a shipped id, as the reader\'s own', async () => {
+      const state = freshState()
+      const renamed = { id: 'shipped:video', name: 'Films', sourceIds: [] }
+      settingsFor(state).communitiesCollections = [renamed]
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesCollections.filter(collection => collection.id === 'shipped:video')).toEqual([renamed])
+      expect(settingsFor(state).communitiesShippedCollectionsApplied).toEqual(SHIPPED_IDS)
+    })
+
+    it('names every shipped collection, so that none is skipped for want of a name', () => {
+      expect(SHIPPED_COLLECTIONS.map(collection => collection.id).filter(id => !Object.hasOwn(SHIPPED_COLLECTION_NAMES, id))).toEqual([])
+    })
+
+    // names are stored as plain text, so a missing string would be stored as the key
+    it('has a string in the English locale behind the name key of every shipped collection', () => {
+      const messages = loadEnUSMessages()
+
+      const names = SHIPPED_COLLECTIONS.map(({ id }) => {
+        const key = SHIPPED_COLLECTION_NAMES[id]()
+        return [key, key.split('.').reduce((node, part) => node?.[part], messages)]
+      })
+
+      expect(names.filter(([, text]) => typeof text !== 'string' || text.trim() === '').map(([key]) => key)).toEqual([])
+      expect(names).toHaveLength(4)
+    })
+
+    it('skips a shipped collection with no name alone, and makes the others', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const unnamed = { id: 'shipped:unnamed', sourceIds: [] }
+      const real = await vi.importActual('../../helpers/communities/shippedCollections')
+      shippedCollectionsToApply.mockImplementationOnce(applied => [...real.shippedCollectionsToApply(applied), unnamed])
+      withShippedCollectionsApplied.mockImplementationOnce(applied => [...real.withShippedCollectionsApplied(applied), unnamed.id].sort())
+      const state = freshState()
+      followVideoStarter(state)
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesCollections.map(collection => collection.id)).toEqual(['shipped:video', 'shipped:music', 'shipped:documentaries', 'shipped:tech'])
+      expect(settingsFor(state).communitiesShippedCollectionsApplied).toEqual(SHIPPED_IDS)
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('shipped:unnamed'))
+      expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'collection:shipped:video')
+    })
+
+    it('lists nothing as made when the collections cannot be written, and still opens', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      updateCollections.mockRejectedValueOnce(new Error('disk full'))
+      const state = freshState()
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(error).toHaveBeenCalled()
+      expect(settingsFor(state).communitiesShippedCollectionsApplied).toEqual([])
+      expect(updateActiveStop).not.toHaveBeenCalled()
+      expect(state.communitySources.hackertube.dataGenerated).toBe('2026-10-31')
     })
   })
 
@@ -1461,6 +1628,45 @@ describe('the Communities store', () => {
       expect(communities.getters.getCommunitySourceData(state)('hackertube')).toBeUndefined()
       // Details belong to the video, which another source still shares
       expect(state.communityVideos.aaaaaaaaaaa).toBeDefined()
+    })
+
+    it('takes it out of every collection and out of their hidden lists, and leaves a collection it empties', async () => {
+      const state = await bothState()
+      const settings = settingsFor(state)
+      settings.communitiesCollections = [
+        { id: 's1', name: 'Music', sourceIds: ['hackertube', MEALTIME._id] },
+        { id: 's2', name: 'Talks', sourceIds: [MEALTIME._id] },
+        { id: 's3', name: 'Other', sourceIds: ['hackertube'] },
+      ]
+      settings.communitiesCollectionsHidden = { s1: [MEALTIME._id, 'hackertube'], s2: [MEALTIME._id], s3: [] }
+
+      await communities.actions.unfollowCommunitySource(contextFor(state), MEALTIME._id)
+
+      expect(updateCollections).toHaveBeenCalledWith(settings, [
+        { id: 's1', name: 'Music', sourceIds: ['hackertube'] },
+        { id: 's2', name: 'Talks', sourceIds: [] },
+        { id: 's3', name: 'Other', sourceIds: ['hackertube'] },
+      ])
+      expect(updateCollectionsHidden).toHaveBeenCalledWith(settings, { s1: ['hackertube'], s2: [], s3: [] })
+    })
+
+    it('writes no collection when the source was in none, and stays unfollowed when the collections cannot be written', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const state = await bothState()
+      const settings = settingsFor(state)
+      settings.communitiesCollections = [{ id: 's1', name: 'Music', sourceIds: ['hackertube'] }]
+      settings.communitiesCollectionsHidden = { s1: ['hackertube'] }
+
+      await communities.actions.unfollowCommunitySource(contextFor(state), MEALTIME._id)
+
+      expect(updateCollections).not.toHaveBeenCalled()
+      expect(updateCollectionsHidden).not.toHaveBeenCalled()
+
+      updateCollections.mockRejectedValueOnce(new Error('locked'))
+      await communities.actions.unfollowCommunitySource(contextFor(state), 'hackertube')
+
+      expect(state.communitySources).toEqual({})
+      expect(console.error).toHaveBeenCalled()
     })
 
     it('takes it off at once, and puts everything back when the datastore cannot remove it', async () => {

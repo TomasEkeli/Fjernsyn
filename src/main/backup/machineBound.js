@@ -44,6 +44,8 @@ export const MACHINE_BOUND_SETTINGS = new Set([
   // Backup
   'installationId',
   'backupFolder',
+  // Communities
+  'communitiesActiveStop',
   // Local API
   'backendFallback',
   'backendPreference',

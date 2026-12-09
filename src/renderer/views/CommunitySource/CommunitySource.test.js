@@ -32,6 +32,7 @@ vi.mock('../../store/index', async () => {
         getCommunitiesSourcesHidden: [],
         getCommunitiesSort: 'votes',
         getCommunitiesSortDescending: true,
+        isAnyPromptOpen: false,
         getCommunitySource: () => undefined,
         getCommunityShare: () => undefined,
         getCommunitySourceData: () => undefined,
@@ -357,5 +358,92 @@ describe('a source\'s page', () => {
       ['bbbbbbbbbbb', 20],
       ['aaaaaaaaaaa', 10],
     ])
+  })
+
+  describe('stepping between sources with ctrl and the arrows', () => {
+    const ZED = { _id: 'lemmy:zed@zed.example', kind: 'lemmy', url: 'https://zed.example/c/zed', name: 'zed@zed.example' }
+
+    beforeEach(() => {
+      store.setGetter('getCommunitySources', [ZED, MEALTIME, HACKERTUBE])
+    })
+
+    /** @param {KeyboardEventInit} init */
+    const press = async (init) => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, cancelable: true, ...init }))
+      await flushPromises()
+    }
+
+    const sourceId = router => router.currentRoute.value.params.sourceId
+
+    it('steps to the next followed source by name on ctrl+right, wrapping at the end, and back on ctrl+left', async () => {
+      const { router } = await openSourcePage(MEALTIME._id)
+
+      await press({ key: 'ArrowRight' })
+      expect(router.currentRoute.value.name).toBe('communitySource')
+      expect(sourceId(router)).toBe(ZED._id)
+
+      await press({ key: 'ArrowRight' })
+      expect(sourceId(router)).toBe(HACKERTUBE._id)
+
+      await press({ key: 'ArrowLeft' })
+      expect(sourceId(router)).toBe(ZED._id)
+    })
+
+    // Mirrors TopNav.test.js: a change to either call site should fail one of them
+    it('steps from the edge it is stepped towards when the source in the route is no longer followed', async () => {
+      const { router } = await openSourcePage('lemmy:gone@lemmy.example')
+
+      await press({ key: 'ArrowRight' })
+      expect(sourceId(router)).toBe(HACKERTUBE._id)
+
+      await router.push({ name: 'communitySource', params: { sourceId: 'lemmy:gone@lemmy.example' } })
+      await press({ key: 'ArrowLeft' })
+      expect(sourceId(router)).toBe(ZED._id)
+    })
+
+    it('does not step on a key held down, while typing, or without ctrl, nor once the page is left, and keeps a held key from scrolling', async () => {
+      const { wrapper, router } = await openSourcePage(MEALTIME._id)
+      const push = vi.spyOn(router, 'push')
+
+      const held = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, repeat: true, cancelable: true })
+      document.dispatchEvent(held)
+      expect(held.defaultPrevented).toBe(true)
+
+      await press({ key: 'ArrowRight', ctrlKey: false })
+
+      const input = document.createElement('input')
+      input.classList.add('ft-input')
+      document.body.appendChild(input)
+      input.focus()
+      await press({ key: 'ArrowRight' })
+      input.remove()
+
+      expect(push).not.toHaveBeenCalled()
+
+      wrapper.unmount()
+      await press({ key: 'ArrowRight' })
+
+      expect(push).not.toHaveBeenCalled()
+    })
+
+    it('does not step while a select has focus, nor while a prompt is open, and leaves the key to them', async () => {
+      const { router } = await openSourcePage(MEALTIME._id)
+      const push = vi.spyOn(router, 'push')
+
+      const select = document.createElement('select')
+      document.body.appendChild(select)
+      select.focus()
+      const inSelect = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+      select.dispatchEvent(inSelect)
+      select.remove()
+
+      store.setGetter('isAnyPromptOpen', true)
+      const underPrompt = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(underPrompt)
+      store.setGetter('isAnyPromptOpen', false)
+
+      expect(push).not.toHaveBeenCalled()
+      expect([inSelect.defaultPrevented, underPrompt.defaultPrevented]).toEqual([false, false])
+    })
   })
 })

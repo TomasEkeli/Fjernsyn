@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { hiddenSourcesWith, shownSourceIds, sourcesByName } from './sourceChips'
+import { hiddenSourcesWith, neighbourSource, shownSourceIds, sourcePageLocation, sourcesByName } from './sourceChips'
 
 const source = (_id, name = _id) => ({ _id, kind: 'lemmy', url: `https://x.y/c/${_id}`, name, followedAt: 0 })
 
@@ -79,5 +79,23 @@ describe('sources by name, as the chips and the Sources page list them', () => {
 
   it('takes anything with a name, as the Sources page\'s rows', () => {
     expect(sourcesByName([{ name: 'b', videoCount: 1 }, { name: 'A', videoCount: 2 }])).toEqual([{ name: 'A', videoCount: 2 }, { name: 'b', videoCount: 1 }])
+  })
+})
+
+describe('the source a step away, as the keys on a source\'s page and the top bar both ask', () => {
+  const sources = [source('3', 'videos@lemmy.world'), source('1', 'HackerTube'), source('2', 'documentaries@lemmy.cafe')]
+
+  it('is the next by name, wrapping at the ends', () => {
+    expect(neighbourSource(sources, '2', 1)?._id).toBe('1')
+    expect(neighbourSource(sources, '3', 1)?._id).toBe('2')
+    expect(neighbourSource(sources, '2', -1)?._id).toBe('3')
+  })
+
+  it('is nothing when there is nowhere else to go', () => {
+    expect(neighbourSource([source('1', 'a')], '1', 1)).toBeUndefined()
+  })
+
+  it('goes to the source\'s page by route name, as the router is given it', () => {
+    expect(sourcePageLocation('x')).toEqual({ name: 'communitySource', params: { sourceId: 'x' } })
   })
 })

@@ -256,7 +256,15 @@
         <LayerSearchPill />
       </div>
     </div>
-    <FtProfileSelector class="side profiles" />
+    <!-- Fjernsyn: Communities has no profiles -->
+    <CommunitiesCollectionSwitcher
+      v-if="inCommunities"
+      class="side profiles"
+    />
+    <FtProfileSelector
+      v-else
+      class="side profiles"
+    />
     <FtYtDlpDownloads />
   </nav>
 </template>
@@ -267,6 +275,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
+import CommunitiesCollectionSwitcher from '../CommunitiesCollectionSwitcher/CommunitiesCollectionSwitcher.vue'
 import FtInput from '../FtInput/FtInput.vue'
 import FtProfileSelector from '../FtProfileSelector/FtProfileSelector.vue'
 import FtIconButton from '../FtIconButton/FtIconButton.vue'
@@ -293,6 +302,12 @@ const PRODUCT_NAME = packageDetails.productName
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
+
+// not the Sources page: it edits collections but filters nothing
+const COMMUNITIES_ROUTE_NAMES = ['communities', 'communitySource']
+
+/** @type {import('vue').ComputedRef<boolean>} */
+const inCommunities = computed(() => COMMUNITIES_ROUTE_NAMES.includes(route.name))
 
 const showSearchContainer = ref(true)
 /** @type {import('vue').ShallowRef<string[]>} */
