@@ -986,36 +986,34 @@ export async function getLocalVideoInfo(id, { reloadPlaybackContext, renewingSes
     }
   }
 
-  let playerResponse
   let nextResponse
   const context = htmlExtracts.session.context
 
-  // The watch page's embedded player response saves a request, but it was
-  // built without our reload token, so it describes the context the server has
-  // just finished with. A reload has to ask `/player` itself.
-  if (htmlExtracts.playerResponse && !reloadPlaybackContext) {
-    totalAdTimeMilliseconds = extractTotalAdTimeMilliseconds(htmlExtracts.playerResponse)
-
-    playerResponse = { data: htmlExtracts.playerResponse }
-  } else {
-    playerResponse = await htmlExtracts.session.actions.execute('/player', {
-      videoId: id,
-      racyCheckOk: true,
-      contentCheckOk: true,
-      playbackContext: {
-        contentPlaybackContext: {
-          vis: 0,
-          splay: false,
-          lactMilliseconds: '-1',
-          signatureTimestamp: player.signature_timestamp
-        },
-        ...(reloadPlaybackContext ? { reloadPlaybackContext } : {})
+  // The watch page's embedded player response used to save a request, but
+  // since 2026-12-08 the streaming URLs it carries are refused with an
+  // empty-body 403 on every request (upstream PR 10230): YouTube only honours
+  // a player response that was asked for through `/player` by a session
+  // presenting its minted PO token. The embedded response still rides along
+  // for everything that is data rather than a URL; it is just never the
+  // playback source any more. The ad time is read by `fetchFunc` from the
+  // `/player` response itself.
+  const playerResponse = await htmlExtracts.session.actions.execute('/player', {
+    videoId: id,
+    racyCheckOk: true,
+    contentCheckOk: true,
+    playbackContext: {
+      contentPlaybackContext: {
+        vis: 0,
+        splay: false,
+        lactMilliseconds: '-1',
+        signatureTimestamp: player.signature_timestamp
       },
-      serviceIntegrityDimensions: {
-        poToken: contentPoToken
-      }
-    })
-  }
+      ...(reloadPlaybackContext ? { reloadPlaybackContext } : {})
+    },
+    serviceIntegrityDimensions: {
+      poToken: contentPoToken
+    }
+  })
 
   if (htmlExtracts.nextResponse) {
     nextResponse = { data: htmlExtracts.nextResponse }
