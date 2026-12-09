@@ -28,6 +28,9 @@ export const ytDlpDownloads = reactive({
 
 const RUNNING = new Set(['waiting', 'preparing', 'downloading', 'merging', 'processing'])
 
+// What a quality asking for captions rather than video looks like, as main reads it
+const TRANSCRIPT_PREFIX = 'transcript:'
+
 // An ended download stays in the panel this long unless dismissed
 const ENDED_KEPT_MS = 5 * 60 * 1000
 
@@ -278,14 +281,19 @@ export function detailsText(download) {
 }
 
 /**
- * What was downloaded, as far as yt-dlp has said: its height, or audio only.
- * Empty until then.
+ * What was downloaded, as far as yt-dlp has said: its height, audio only, or
+ * the language of a transcript. Empty until then.
  *
  * @param {Download | undefined} download
  */
 export function qualityText(download) {
   if (!download) {
     return ''
+  }
+
+  const language = transcriptLanguage(download.quality)
+  if (language !== null) {
+    return i18n.global.t('Video.yt-dlp.Quality.Transcript', { language: languageName(language) })
   }
 
   if (download.audioOnly) {
@@ -296,12 +304,39 @@ export function qualityText(download) {
 }
 
 /**
- * The qualities the viewer can ask for, for a dropdown.
+ * The language of a transcript quality, or null for anything else. Main
+ * decides what it will accept; this only has to read back what was sent.
  *
- * @returns {{ label: string, value: import('../../main/ytdlp/downloadService').Quality }[]}
+ * @param {string} quality
  */
-export function qualityOptions() {
+function transcriptLanguage(quality) {
+  return quality?.startsWith(TRANSCRIPT_PREFIX) ? quality.slice(TRANSCRIPT_PREFIX.length) : null
+}
+
+/**
+ * A language tag as the display language names it, since the download carries
+ * the tag rather than the label the caption track had.
+ *
+ * @param {string} language
+ */
+function languageName(language) {
+  try {
+    return new Intl.DisplayNames([i18n.global.locale.value], { type: 'language' }).of(language) ?? language
+  } catch {
+    return language
+  }
+}
+
+/**
+ * The qualities the viewer can ask for, for a dropdown, and a transcript for
+ * each language the video has captions in.
+ *
+ * @param {import('../platform/shapes').CaptionTrack[]} [captions] the video's own tracks, as the watch page loaded them
+ * @returns {({ label: string, value: import('../../main/ytdlp/downloadService').Quality } | { type: 'divider' })[]}
+ */
+export function qualityOptions(captions = []) {
   const t = i18n.global.t
+  const transcripts = transcriptOptions(captions)
 
   return [
     { label: t('Video.yt-dlp.Quality.Download best'), value: 'best' },
@@ -310,7 +345,37 @@ export function qualityOptions() {
       value: /** @type {import('../../main/ytdlp/downloadService').Quality} */ (height),
     })),
     { label: t('Video.yt-dlp.Quality.Download audio only'), value: 'audio' },
+    ...(transcripts.length > 0 ? [{ type: 'divider' }, ...transcripts] : []),
   ]
+}
+
+/**
+ * One entry per language the video has captions in, labelled as the player
+ * labels the track. A language the video has twice, uploaded and automatic,
+ * is offered once: yt-dlp takes the uploaded one when both are asked for.
+ * Auto-translated tracks are left out, since YouTube makes one per request
+ * and asking for them is what brings on a 429.
+ *
+ * @param {import('../platform/shapes').CaptionTrack[]} captions
+ */
+function transcriptOptions(captions) {
+  const t = i18n.global.t
+  const seen = new Set()
+  const options = []
+
+  for (const track of captions) {
+    if (track.isAutotranslated || !track.language || seen.has(track.language)) {
+      continue
+    }
+
+    seen.add(track.language)
+    options.push({
+      label: t('Video.yt-dlp.Quality.Download transcript', { language: track.label || track.language }),
+      value: /** @type {import('../../main/ytdlp/downloadService').Quality} */ (`${TRANSCRIPT_PREFIX}${track.language}`),
+    })
+  }
+
+  return options
 }
 
 /**

@@ -1556,9 +1556,11 @@ Video:
     Quality:
       Height: '{height}p'
       Audio only: Audio only
+      Transcript: '{language} transcript'
       Download best: Download best quality
       Download up to: 'Download up to {height}p'
       Download audio only: Download audio only
+      Download transcript: 'Download {language} transcript'
     Download failed: 'Could not download "{title}": {reason}'
     Download failed with exit code: 'Could not download "{title}": yt-dlp stopped with exit code {exitCode}'
     yt-dlp could not be started: yt-dlp could not be started. Check the yt-dlp section in Settings

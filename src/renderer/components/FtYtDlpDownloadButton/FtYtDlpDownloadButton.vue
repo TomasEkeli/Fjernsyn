@@ -14,12 +14,12 @@
       @click="handleFinishedClick"
     />
     <template v-else>
-      <!-- The best on a click; another quality, or the audio alone, on a right click or long press -->
+      <!-- The best on a click; another quality, the audio alone, or a transcript, on a right click or long press -->
       <FtIconButton
         :title="buttonTitle"
         :icon="['fas', 'download']"
         theme="secondary"
-        :dropdown-options="state === 'running' ? [] : qualityOptions()"
+        :dropdown-options="state === 'running' ? [] : qualityOptions(captions)"
         open-on-right-or-long-click
         @click="handleClick"
       />
@@ -74,6 +74,11 @@ const props = defineProps({
   isUpcoming: {
     type: Boolean,
     default: false
+  },
+  /** @type {import('vue').PropType<import('../../platform/shapes').CaptionTrack[]>} */
+  captions: {
+    type: Array,
+    default: () => []
   }
 })
 
@@ -131,7 +136,7 @@ const finishedTitle = computed(() => {
 const finishedOptions = computed(() => [
   { label: t('Video.yt-dlp.Downloads.Show in folder'), value: 'reveal' },
   { type: 'divider' },
-  ...qualityOptions(),
+  ...qualityOptions(props.captions),
 ])
 
 /**

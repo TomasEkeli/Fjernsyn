@@ -135,6 +135,7 @@
             :title="title"
             :is-live="isLive"
             :is-upcoming="isUpcoming"
+            :captions="captions"
           />
           <FtIconButton
             v-if="!isUpcoming"
@@ -263,6 +264,15 @@ const props = defineProps({
   isUnlisted: {
     type: Boolean,
     required: false
+  },
+  /**
+   * The video's caption tracks, so that the download button can offer a
+   * transcript in each language the video has one in
+   * @type {import('vue').PropType<import('../../platform/shapes').CaptionTrack[]>}
+   */
+  captions: {
+    type: Array,
+    default: () => []
   },
   /**
    * Whether YouTube labels the video "Made with AI", as helpers/aiMarker/label.js

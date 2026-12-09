@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createDownloadService } from './downloadService'
+import { createDownloadService, isValidQuality } from './downloadService'
 import { SETTING_DEFAULTS } from './settings'
 import { createFakeSpawn, until } from './testing/fakeProcess'
 
@@ -30,6 +30,11 @@ const AUDIO_PROGRESS = [
   '[freetube]progress finished 200000 200000 NA NA NA 251 none opus',
 ]
 const DONE_LINE = `[freetube]done ${DEST}`
+
+// What yt-dlp writes after a transcript download: no destination line and no
+// final path, since nothing was downloaded, only the subtitle tracks it wrote
+const SUBS_PATH = `${DOWNLOADS}/A video [dQw4w9WgXcQ].en.srt`
+const SUBS_LINE = `[freetube]subs ${JSON.stringify({ en: { ext: 'srt', name: 'English', filepath: SUBS_PATH } })}`
 
 const SUCCESS = {
   stdout: [DEST_LINE, ...VIDEO_PROGRESS, ...AUDIO_PROGRESS, DONE_LINE, ''].join('\n'),
@@ -640,6 +645,44 @@ describe('download service', () => {
       expect(ours()[0].download.destination).toBe(`${DOWNLOADS}/A video [dQw4w9WgXcQ] [audio].opus`)
     })
 
+    it('asks for one language\'s captions, downloads no video, and says where the subtitle file went', async () => {
+      const { service, report, downloads, progress, ours, ended } = setup({
+        respond: () => ({ stdout: [SUBS_LINE, ''].join('\n'), exitCode: 0 }),
+      })
+
+      await service.start({ ...REQUEST, quality: 'transcript:en' }, report)
+      await until(ended)
+
+      const { args } = downloads()[0]
+      expect(args).toContain('--skip-download')
+      expect(args[args.indexOf('--sub-langs') + 1]).toBe('en')
+      expect(args[args.indexOf('--convert-subs') + 1]).toBe('srt')
+      // Both, since a language may be uploaded or automatic; yt-dlp takes the
+      // uploaded one when the video has both
+      expect(args).toContain('--write-subs')
+      expect(args).toContain('--write-auto-subs')
+      expect(args[args.indexOf('-o') + 1]).toBe('%(title)s [%(id)s].%(ext)s')
+
+      // Nothing is downloaded, so the before-download line never comes and
+      // the subtitle paths are the only word on where the file went
+      expect(progress().at(-1)).toMatchObject({ quality: 'transcript:en', audioOnly: false, height: null })
+      // One toast, not a start and a finish: it is over before the first could be read
+      expect(ours().map(o => o.type)).toEqual(['finished'])
+      expect(ours()[0]).toMatchObject({ path: SUBS_PATH })
+      expect(ours()[0].download.destination).toBe(SUBS_PATH)
+    })
+
+    it('leaves a transcript download without a path when the video had no captions in that language', async () => {
+      const { service, report, ours, ended } = setup({
+        respond: () => ({ stdout: '[freetube]subs NA\n', exitCode: 0 }),
+      })
+
+      await service.start({ ...REQUEST, quality: 'transcript:nb' }, report)
+      await until(ended)
+
+      expect(ours()[0]).toMatchObject({ type: 'finished', path: null })
+    })
+
     it('puts the custom arguments after the quality ones, so that a user\'s own format wins', async () => {
       const { service, report, downloads, ended } = setup({ settings: { ytDlpCustomArgs: JSON.stringify(['-f', '18']) } })
 
@@ -715,6 +758,20 @@ describe('download service', () => {
       const { service } = setup()
 
       expect(service.cancel(VIDEO_ID)).toBe(false)
+    })
+  })
+
+  describe('what the renderer may ask for', () => {
+    it('takes the fixed qualities and a transcript in a language tag', () => {
+      for (const quality of ['best', '2160', '360', 'audio', 'transcript:en', 'transcript:pt-BR', 'transcript:zh-Hant']) {
+        expect(isValidQuality(quality)).toBe(true)
+      }
+    })
+
+    it('refuses anything else, since the language reaches yt-dlp\'s command line', () => {
+      for (const quality of ['144', 'transcript:', 'transcript:all', 'transcript:en.*', 'transcript:-f', 'transcript:en;rm -rf /', 'transcript:en nb', '', null, undefined, 1080]) {
+        expect(isValidQuality(quality)).toBe(false)
+      }
     })
   })
 

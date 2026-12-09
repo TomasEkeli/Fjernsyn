@@ -33,8 +33,20 @@ export function progressArgs() {
 }
 
 /**
+ * The argument that makes yt-dlp say where the subtitle files went. Only a
+ * transcript download asks for it: with nothing downloaded there is no
+ * before-download line and no final path, and `requested_subtitles` is the
+ * only place the paths appear. It is a JSON object keyed by language, so the
+ * whole of it comes across one line and the paths are picked out of it.
+ */
+export function subtitleArgs() {
+  return ['--print', `after_video:${TAG}subs %(requested_subtitles)j`]
+}
+
+/**
  * @typedef {(
  *   { kind: 'dest', formatIds: string[], height: number | null, acodec: string | null, path: string } |
+ *   { kind: 'subs', paths: string[] } |
  *   { kind: 'progress', status: string, downloadedBytes: number | null, totalBytes: number | null, speed: number | null, eta: number | null, formatId: string, partKind: 'video' | 'audio' | 'both' | null } |
  *   { kind: 'post', status: string, postprocessor: string } |
  *   { kind: 'done', path: string }
@@ -76,6 +88,26 @@ export function parseProgressLine(line) {
 
     case 'done':
       return body === 'NA' ? null : { kind: 'done', path: body }
+
+    case 'subs': {
+      // NA when the video had none of the languages asked for
+      let tracks
+      try {
+        tracks = JSON.parse(body)
+      } catch {
+        return null
+      }
+
+      if (tracks === null || typeof tracks !== 'object') {
+        return null
+      }
+
+      const paths = Object.values(tracks)
+        .map(track => track?.filepath)
+        .filter(filepath => typeof filepath === 'string' && filepath !== '')
+
+      return paths.length > 0 ? { kind: 'subs', paths } : null
+    }
 
     case 'progress': {
       const fields = body.split(' ')

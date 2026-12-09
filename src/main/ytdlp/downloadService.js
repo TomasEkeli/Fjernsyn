@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { parseProgressLine, progressArgs } from './progressProtocol'
+import { parseProgressLine, progressArgs, subtitleArgs } from './progressProtocol'
 import { ytDlpProxy } from './proxy'
 import { parseCustomArgs } from './settings'
 import { createToolDetector, TOOLS } from './toolDetection'
@@ -32,21 +32,43 @@ export function buildWatchUrl(videoId) {
 }
 
 /**
- * What the viewer can ask for: yt-dlp's best, the best up to a height, or the
- * audio alone.
+ * What the viewer can ask for: yt-dlp's best, the best up to a height, the
+ * audio alone, or the captions of one language as a subtitle file, with no
+ * video at all (`transcript:en`).
  *
- * @typedef {'best' | '2160' | '1440' | '1080' | '720' | '480' | '360' | 'audio'} Quality
+ * @typedef {'best' | '2160' | '1440' | '1080' | '720' | '480' | '360' | 'audio' | `transcript:${string}`} Quality
  */
 
 /** @type {Quality[]} */
 export const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'audio']
 
 /**
+ * A language tag, as the renderer read it off the video's own caption tracks.
+ * Narrow on purpose: it becomes yt-dlp's `--sub-langs`, where a wildcard or
+ * `all` asks YouTube for every auto-translation it can make, which is a
+ * request each and brings on a 429.
+ */
+const TRANSCRIPT_PATTERN = /^transcript:(?!all$)[A-Za-z]{2,8}(?:-[A-Za-z\d]{1,8})*$/
+
+/**
  * @param {unknown} quality
  * @returns {quality is Quality}
  */
 export function isValidQuality(quality) {
+  if (typeof quality === 'string' && TRANSCRIPT_PATTERN.test(quality)) {
+    return true
+  }
+
   return QUALITIES.includes(/** @type {Quality} */ (quality))
+}
+
+/**
+ * The language of a transcript quality, or null for anything else.
+ *
+ * @param {Quality} quality
+ */
+export function transcriptLanguage(quality) {
+  return TRANSCRIPT_PATTERN.test(quality) ? quality.slice('transcript:'.length) : null
 }
 
 /**
@@ -59,6 +81,23 @@ export function isValidQuality(quality) {
  * @param {Quality} quality
  */
 function qualityArgs(quality) {
+  const language = transcriptLanguage(quality)
+  if (language !== null) {
+    // The one language asked for, uploaded or automatic, and nothing else:
+    // a wildcard also takes YouTube's auto-translations, which are a request
+    // each and bring on a 429. SRT because every player reads it; without
+    // ffmpeg yt-dlp leaves YouTube's own WebVTT instead of failing.
+    return [
+      '--skip-download',
+      '--write-subs',
+      '--write-auto-subs',
+      '--sub-langs', language,
+      '--convert-subs', 'srt',
+      ...subtitleArgs(),
+      '-o', '%(title)s [%(id)s].%(ext)s',
+    ]
+  }
+
   if (quality === 'audio') {
     // The best audio, or the audio out of the best single file when that is
     // all there is, kept in its own format rather than converted
@@ -487,6 +526,16 @@ export function createDownloadService(deps) {
           download.status = parsed.postprocessor === 'Merger' ? 'merging' : 'processing'
           download.speed = null
           download.eta = null
+          sendProgress(true)
+          break
+
+        case 'subs':
+          // The end of a transcript download: nothing was downloaded, so this
+          // is the only word on where the file went. No first toast off it,
+          // since the finished one follows at once; a transcript slow enough
+          // to want one gets it from the fallback timer.
+          finalPath = parsed.paths[0]
+          download.destination = finalPath
           sendProgress(true)
           break
 
