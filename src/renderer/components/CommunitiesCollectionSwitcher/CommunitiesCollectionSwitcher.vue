@@ -95,8 +95,7 @@ import FtCard from '../ft-card/ft-card.vue'
 import store from '../../store/index'
 
 import { sourcesByName, neighbourSource, sourcePageLocation } from '../../helpers/communities/sourceChips'
-import { activeStop, sourceStops } from '../../helpers/communities/sourceCollections'
-import { neighbourProfile } from '../../helpers/profileZapping'
+import { activeStop, neighbourStop, sourceStops } from '../../helpers/communities/sourceCollections'
 
 /**
  * The switcher of Communities, in the top bar where the profile selector sits
@@ -111,7 +110,8 @@ import { neighbourProfile } from '../../helpers/profileZapping'
  * page it is that source: the ring is the followed sources by name, the active
  * one is the source in the route, and a choice goes to that source's page,
  * where the keys there go too (helpers/communities/sourceChips.js,
- * `neighbourSource`). With one item on the ring there is nowhere to zap, and
+ * `neighbourSource`). Each ring has one answer to which item is next, shared
+ * with the keys of its page (`neighbourStop` for the collection ring). With one item on the ring there is nowhere to zap, and
  * no triangles.
  */
 
@@ -154,7 +154,7 @@ const nextStop = computed(() => neighbourOf(1))
 function neighbourOf(step) {
   return onSourcePage.value
     ? neighbourSource(store.getters.getCommunitySources, activeId.value, step)
-    : neighbourProfile(stops.value, activeId.value, step)
+    : neighbourStop(store.getters.getCommunitySources, store.getters.getCommunitiesCollections, store.getters.getCommunitiesActiveStop, step)
 }
 
 /**

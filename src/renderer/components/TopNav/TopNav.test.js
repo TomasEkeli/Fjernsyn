@@ -518,6 +518,26 @@ describe('the collection switcher', () => {
       expect(store.dispatched.some(call => call.type === 'updateCommunitiesActiveStop')).toBe(false)
     })
 
+    // The keys on that page do the same from the same state (CommunitySource.test.js), and the
+    // two are meant to agree: a change to either call site should fail one of them
+    it('shows no name and steps from the edge it is stepped towards when the source in the route is no longer followed', async () => {
+      const wrapper = await mountOn('/sources/gone')
+      const router = wrapper.vm.$router
+      const sourceId = () => router.currentRoute.value.params.sourceId
+
+      expect(wrapper.find('.activeStopName').text()).toBe('')
+
+      await wrapper.find('.zapButton.next').trigger('click')
+      await flushPromises()
+      expect(sourceId()).toBe('a')
+
+      await router.push('/sources/gone')
+      await flushPromises()
+      await wrapper.find('.zapButton.previous').trigger('click')
+      await flushPromises()
+      expect(sourceId()).toBe('c')
+    })
+
     it('steps to the source before and after, wrapping at the ends', async () => {
       const wrapper = await mountOn('/sources/a')
       const router = wrapper.vm.$router

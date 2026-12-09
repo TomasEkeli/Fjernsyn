@@ -31,6 +31,7 @@
  * Pure: the settings are read and written by the caller.
  */
 
+import { neighbourProfile } from '../profileZapping'
 import { hiddenSourcesWith, sourcesByName } from './sourceChips'
 
 /** @typedef {import('./shares').Source} Source */
@@ -141,6 +142,24 @@ export function sourceStops(sources, collections) {
  */
 export function activeStop(stops, stored) {
   return stops.find(stop => stop._id === stored) ?? stops[0]
+}
+
+/**
+ * The stop a step away from the active one on the ring, wrapping at the ends. The
+ * one answer to which stop is next, for the keys on Communities and for the top
+ * bar's switcher, so that the two cannot differ. A setting that names nothing in
+ * the ring is the All stop, as `activeStop` has it.
+ *
+ * @param {readonly Source[]} sources the sources followed
+ * @param {unknown} collections the `communitiesCollections` setting as stored
+ * @param {unknown} stored the `communitiesActiveStop` setting as stored
+ * @param {1 | -1} step
+ * @returns {Stop | undefined} undefined when there is nowhere else to go
+ */
+export function neighbourStop(sources, collections, stored, step) {
+  const stops = sourceStops(sources, collections)
+
+  return neighbourProfile(stops, activeStop(stops, stored)._id, step)
 }
 
 /**

@@ -390,6 +390,19 @@ describe('a source\'s page', () => {
       expect(sourceId(router)).toBe(ZED._id)
     })
 
+    // The top bar's switcher does the same from the same state (TopNav.test.js), and the
+    // two are meant to agree: a change to either call site should fail one of them
+    it('steps from the edge it is stepped towards when the source in the route is no longer followed', async () => {
+      const { router } = await openSourcePage('lemmy:gone@lemmy.example')
+
+      await press({ key: 'ArrowRight' })
+      expect(sourceId(router)).toBe(HACKERTUBE._id)
+
+      await router.push({ name: 'communitySource', params: { sourceId: 'lemmy:gone@lemmy.example' } })
+      await press({ key: 'ArrowLeft' })
+      expect(sourceId(router)).toBe(ZED._id)
+    })
+
     it('does not step on a key held down, while typing, or without ctrl, nor once the page is left, and keeps a held key from scrolling', async () => {
       const { wrapper, router } = await openSourcePage(MEALTIME._id)
       const push = vi.spyOn(router, 'push')

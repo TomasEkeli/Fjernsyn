@@ -193,8 +193,8 @@ import { HACKERTUBE_SOURCE_ID } from '../../helpers/communities/hackertube'
 import { shippedHackerTubeTaxonomy } from '../../helpers/communities/hackertubeBundle'
 import { communitySortOf, wallVideos } from '../../helpers/communities/shares'
 import { shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
-import { activeStop, hiddenForStop, hiddenWithStop, sourceStops, stopSources } from '../../helpers/communities/sourceCollections'
-import { neighbourProfile, zapStepForKey } from '../../helpers/profileZapping'
+import { activeStop, hiddenForStop, hiddenWithStop, neighbourStop, sourceStops, stopSources } from '../../helpers/communities/sourceCollections'
+import { zapStepForKey } from '../../helpers/profileZapping'
 import { aiIsShown, withAiPreference } from '../../helpers/aiShown'
 import { setWatchedShown, watchedIsShown, withWatchedPreference } from '../../helpers/watchedShown'
 import { THUMBNAIL_BADGE } from '../../helpers/thumbnailBadge'
@@ -684,7 +684,7 @@ function zapStop(event, step) {
 
   if (event.repeat) { return }
 
-  const next = neighbourProfile(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections), stop.value._id, step)
+  const next = neighbourStop(store.getters.getCommunitySources, store.getters.getCommunitiesCollections, store.getters.getCommunitiesActiveStop, step)
   if (next) {
     store.dispatch('updateCommunitiesActiveStop', next._id).catch((error) => {
       console.error('Communities: could not keep the stop', error)

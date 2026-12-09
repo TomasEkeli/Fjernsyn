@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeStop, hiddenForStop, hiddenWithStop, readCollections, collectionsHiddenForMembers, collectionsWithout, sourceStops, stopSources } from './sourceCollections'
+import { activeStop, hiddenForStop, hiddenWithStop, readCollections, collectionsHiddenForMembers, collectionsWithout, neighbourStop, sourceStops, stopSources } from './sourceCollections'
 
 const SOURCES = [{ _id: 'a', name: 'Alpha' }, { _id: 'b', name: 'Beta' }, { _id: 'c', name: 'Gamma' }]
 const COLLECTIONS = [{ id: 's1', name: 'Music', sourceIds: ['a', 'b'] }]
@@ -57,6 +57,29 @@ describe('activeStop', () => {
   it('falls back to all sources when the setting names a collection or source that is gone', () => {
     expect(activeStop(sourceStops(SOURCES, COLLECTIONS), 'collection:deleted')._id).toBe('')
     expect(activeStop(sourceStops(SOURCES, COLLECTIONS), 'source:gone')._id).toBe('')
+  })
+})
+
+describe('neighbourStop', () => {
+  const neighbour = (stored, step, sources = SOURCES, collections = COLLECTIONS) => neighbourStop(sources, collections, stored, step)?._id
+
+  it('steps the ring and wraps at both ends', () => {
+    expect(neighbour('', 1)).toBe('collection:s1')
+    expect(neighbour('collection:s1', 1)).toBe('source:c')
+    expect(neighbour('source:c', 1)).toBe('')
+    expect(neighbour('', -1)).toBe('source:c')
+    expect(neighbour('source:c', -1)).toBe('collection:s1')
+  })
+
+  it('has nowhere to go on a ring of one stop', () => {
+    expect(neighbour('', 1, [], [])).toBeUndefined()
+    expect(neighbour('', -1, [], [])).toBeUndefined()
+  })
+
+  // The active stop is then All sources, as the wall shows it, so a step is from there
+  it('steps from all sources when the setting names a stop that is gone', () => {
+    expect(neighbour('collection:deleted', 1)).toBe('collection:s1')
+    expect(neighbour('source:gone', -1)).toBe('source:c')
   })
 })
 
