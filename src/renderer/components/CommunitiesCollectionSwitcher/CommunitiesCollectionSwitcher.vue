@@ -13,8 +13,8 @@
         ref="listButton"
         type="button"
         class="stopButton"
-        :title="$t('Communities.Toggle Stop List')"
-        :aria-label="$t('Communities.Toggle Stop List')"
+        :title="listButtonTitle"
+        :aria-label="listButtonTitle"
         :aria-expanded="stopListShown"
         :aria-controls="id + 'list'"
         @click="toggleStopList"
@@ -54,7 +54,7 @@
         :id="id + 'title'"
         class="stopListTitle"
       >
-        {{ $t('Communities.Stop Select') }}
+        {{ onSourcePage ? $t('Communities.Source Select') : $t('Communities.Stop Select') }}
       </h3>
       <div
         class="stopWrapper"
@@ -65,7 +65,7 @@
           v-for="(stop, index) in stops"
           :key="stop._id"
           class="stop"
-          :aria-selected="stop._id === active._id"
+          :aria-selected="stop._id === activeId"
           tabindex="0"
           role="option"
           :data-stop-index="index"
@@ -87,47 +87,81 @@
 <script setup>
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 
 import FtCard from '../ft-card/ft-card.vue'
 
 import store from '../../store/index'
 
+import { sourcesByName, neighbourSource, sourcePageLocation } from '../../helpers/communities/sourceChips'
 import { activeStop, sourceStops } from '../../helpers/communities/sourceCollections'
 import { neighbourProfile } from '../../helpers/profileZapping'
 
 /**
- * The switcher of Communities: which stop of the ring the wall is on, All
- * sources, a collection, or one source in no collection (helpers/communities/sourceCollections.js).
- * Shaped after FtProfileSelector, a triangle either side of the button that
- * opens the list of stops and the active stop's name beneath, but its own
- * component: the stops are not profiles, and have no colour or picture.
+ * The switcher of Communities, in the top bar where the profile selector sits
+ * elsewhere. Shaped after FtProfileSelector, a triangle either side of the
+ * button that opens the list and the active item's name beneath, but its own
+ * component: the items are not profiles, and have no colour or picture.
  *
- * It reads and writes the `communitiesActiveStop` setting itself. With one
- * stop on the ring, there is nowhere to zap, and no triangles.
+ * It steps whatever the page is filtered by, as ctrl+left and ctrl+right do.
+ * On Communities that is a collection: the ring is All sources, each
+ * collection, then each source in none (helpers/communities/sourceCollections.js),
+ * and the choice is kept in the `communitiesActiveStop` setting. On a source's
+ * page it is that source: the ring is the followed sources by name, the active
+ * one is the source in the route, and a choice goes to that source's page,
+ * where the keys there go too (helpers/communities/sourceChips.js,
+ * `neighbourSource`). With one item on the ring there is nowhere to zap, and
+ * no triangles.
  */
 
 const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 
 const id = useId()
 
 const stopListShown = ref(false)
 let mouseDownOnButton = false
 
+const onSourcePage = computed(() => route.name === 'communitySource')
+
 /** @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop[]>} */
-const stops = computed(() => sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
-
-/** @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop>} */
-const active = computed(() => activeStop(stops.value, store.getters.getCommunitiesActiveStop))
-
-const previousStop = computed(() => neighbourProfile(stops.value, active.value._id, -1))
-const nextStop = computed(() => neighbourProfile(stops.value, active.value._id, 1))
+const collectionStops = computed(() => sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
 
 /**
- * @param {import('../../helpers/communities/sourceCollections').Stop} stop
+ * What the list shows and the triangles step through. The sources on a
+ * source's page are not stops of the collection ring, but have the same
+ * `_id` and `name` the list and the triangles need.
+ *
+ * @type {import('vue').ComputedRef<{ _id: string, kind?: string, name: string }[]>}
+ */
+const stops = computed(() => onSourcePage.value
+  ? sourcesByName(store.getters.getCommunitySources)
+  : collectionStops.value)
+
+/** @type {import('vue').ComputedRef<string>} */
+const activeId = computed(() => onSourcePage.value
+  ? String(route.params.sourceId)
+  : activeStop(collectionStops.value, store.getters.getCommunitiesActiveStop)._id)
+
+const previousStop = computed(() => neighbourOf(-1))
+const nextStop = computed(() => neighbourOf(1))
+
+/**
+ * @param {1 | -1} step
+ */
+function neighbourOf(step) {
+  return onSourcePage.value
+    ? neighbourSource(store.getters.getCommunitySources, activeId.value, step)
+    : neighbourProfile(stops.value, activeId.value, step)
+}
+
+/**
+ * @param {{ kind?: string, name: string }} stop
  */
 function stopName(stop) {
-  return stop.kind === 'all' ? t('Communities.All Sources') : stop.name
+  return !onSourcePage.value && stop.kind === 'all' ? t('Communities.All Sources') : stop.name
 }
 
 const previousStopTitle = computed(() => previousStop.value
@@ -137,12 +171,25 @@ const nextStopTitle = computed(() => nextStop.value
   ? t('Communities.Next Stop: {stop}', { stop: stopName(nextStop.value) })
   : '')
 
-const activeStopName = computed(() => stopName(active.value))
+// A source's page whose source is no longer followed has no name to show
+const listButtonTitle = computed(() => onSourcePage.value
+  ? t('Communities.Toggle Source List')
+  : t('Communities.Toggle Stop List'))
+
+const activeStopName = computed(() => {
+  const active = stops.value.find(stop => stop._id === activeId.value)
+  return active ? stopName(active) : ''
+})
 
 /**
- * @param {import('../../helpers/communities/sourceCollections').Stop} stop
+ * @param {{ _id: string }} stop
  */
 function zapTo(stop) {
+  if (onSourcePage.value) {
+    router.push(sourcePageLocation(stop._id))
+    return
+  }
+
   store.dispatch('updateCommunitiesActiveStop', stop._id).catch((error) => {
     console.error('Communities: could not keep the stop', error)
   })
@@ -188,7 +235,7 @@ function handleStopListEscape() {
 function pickStop(event) {
   const stop = stops.value[Number(event.currentTarget.dataset.stopIndex)]
 
-  if (stop && stop._id !== active.value._id) {
+  if (stop && stop._id !== activeId.value) {
     zapTo(stop)
   }
 

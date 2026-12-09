@@ -348,12 +348,17 @@ Communities:
   # The title of the list of stops the switcher opens, as Profile Select is of
   # the profile selector it stands in for
   Stop Select: Collection Select
+  # The same on a source's page, where the switcher lists the followed sources
+  Source Select: Source Select
   # The titles of the triangles either side of the switcher, which zap to the
-  # stop before or after the one shown. {stop} is that stop's name
+  # stop before or after the one shown, or to the source before or after on a
+  # source's page. {stop} is that stop's or source's name
   'Previous Stop: {stop}': 'Previous: {stop}'
   'Next Stop: {stop}': 'Next: {stop}'
   # The title of the switcher's button, which opens the list of stops
   Toggle Stop List: Choose what the wall shows
+  # The same on a source's page, where it opens the list of followed sources
+  Toggle Source List: Choose a source
   # Beside the select choosing the wall's order
   Sort By: Sort by
   # The wall's orders, each the most or the newest first

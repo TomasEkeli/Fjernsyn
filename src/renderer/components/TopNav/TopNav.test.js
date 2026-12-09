@@ -108,6 +108,8 @@ beforeEach(() => {
     getNavigationHistory: vi.fn(async () => [{ label: '', active: true }]),
     handleUpdateSearchInputText: vi.fn(),
   }
+  // The bar reads it whenever the route changes, which a switcher's pick makes it do
+  window.navigation = { canGoBack: false, canGoForward: false }
   store.dispatched.length = 0
   store.setGetter('getEnablePeerTube', false)
   store.setGetter('getSearchRememberedParameters', null)
@@ -134,6 +136,7 @@ store.dispatch = (type, payload) => {
 
 afterEach(() => {
   delete window.ftElectron
+  delete window.navigation
   vi.unstubAllGlobals()
 })
 
@@ -379,13 +382,18 @@ describe('the collection switcher', () => {
   it.each([
     ['Communities', '/communities'],
     ['a source\'s page', '/sources/a'],
-  ])('takes the profile selector\'s place on %s, and shows the collection the wall is on', async (_page, path) => {
-    store.setGetter('getCommunitiesActiveStop', 'collection:s1')
-
+  ])('takes the profile selector\'s place on %s', async (_page, path) => {
     const wrapper = await mountOn(path)
 
     expect(wrapper.findComponent(CommunitiesCollectionSwitcher).exists()).toBe(true)
     expect(wrapper.findComponent(FtProfileSelector).exists()).toBe(false)
+  })
+
+  it('shows the collection the wall is on, on Communities', async () => {
+    store.setGetter('getCommunitiesActiveStop', 'collection:s1')
+
+    const wrapper = await mountOn()
+
     expect(wrapper.find('.activeStopName').text()).toBe('Music')
   })
 
@@ -465,5 +473,70 @@ describe('the collection switcher', () => {
       { type: 'updateCommunitiesActiveStop', payload: 'collection:s1' },
       { type: 'updateCommunitiesActiveStop', payload: '' },
     ])
+  })
+
+  // A source's page is filtered by its source, so the same widget steps
+  // sources there, as the keys on that page do
+  describe('on a source\'s page', () => {
+    const CAROL = { _id: 'c', kind: 'lemmy', name: 'carol@b.example' }
+
+    beforeEach(() => {
+      // Stored out of name order, and with a collection that must not matter
+      store.setGetter('getCommunitySources', [CAROL, BETA, ALPHA])
+    })
+
+    it('shows the source the page is on, and a title for the list of sources', async () => {
+      const wrapper = await mountOn('/sources/b')
+
+      expect(wrapper.find('.activeStopName').text()).toBe('Beta')
+
+      await wrapper.find('.stopButton').trigger('click')
+
+      expect(wrapper.find('.stopListTitle').text()).toBe('Source Select')
+      expect(wrapper.find('.stopButton').attributes('title')).toBe('Choose a source')
+    })
+
+    it('lists the followed sources in name order, the page\'s own marked', async () => {
+      const wrapper = await mountOn('/sources/b')
+      await wrapper.find('.stopButton').trigger('click')
+
+      expect(wrapper.findAll('.stop .stopName').map(name => name.text())).toEqual(['Alpha', 'Beta', 'carol@b.example'])
+      expect(wrapper.findAll('.stop').map(stop => stop.attributes('aria-selected'))).toEqual(['false', 'true', 'false'])
+    })
+
+    it('goes to the source picked from the list, and closes it, writing no collection', async () => {
+      const wrapper = await mountOn('/sources/b')
+      store.dispatched.length = 0
+      await wrapper.find('.stopButton').trigger('click')
+
+      await wrapper.findAll('.stop')[2].trigger('click')
+      await flushPromises()
+
+      expect(wrapper.vm.$router.currentRoute.value.name).toBe('communitySource')
+      expect(wrapper.vm.$router.currentRoute.value.params.sourceId).toBe('c')
+      expect(wrapper.find('.stopList').isVisible()).toBe(false)
+      expect(store.dispatched.some(call => call.type === 'updateCommunitiesActiveStop')).toBe(false)
+    })
+
+    it('steps to the source before and after, wrapping at the ends', async () => {
+      const wrapper = await mountOn('/sources/a')
+      const router = wrapper.vm.$router
+      const sourceId = () => router.currentRoute.value.params.sourceId
+
+      // From the first by name: back to the last
+      await wrapper.find('.zapButton.previous').trigger('click')
+      await flushPromises()
+      expect(sourceId()).toBe('c')
+      expect(wrapper.find('.activeStopName').text()).toBe('carol@b.example')
+
+      // From the last: forward to the first, then on to the second
+      await wrapper.find('.zapButton.next').trigger('click')
+      await flushPromises()
+      expect(sourceId()).toBe('a')
+
+      await wrapper.find('.zapButton.next').trigger('click')
+      await flushPromises()
+      expect(sourceId()).toBe('b')
+    })
   })
 })

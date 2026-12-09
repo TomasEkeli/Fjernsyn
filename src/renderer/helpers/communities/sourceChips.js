@@ -14,6 +14,8 @@
  * Pure: the setting is read and written by the caller.
  */
 
+import { neighbourProfile } from '../profileZapping'
+
 /** @typedef {import('./shares').Source} Source */
 
 /**
@@ -68,4 +70,27 @@ export function hiddenSourcesWith(hidden, sourceId, shown) {
  */
 export function sourcesByName(sources) {
   return [...sources].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+}
+
+/**
+ * The followed source a step away from the one a source's page is on, by name,
+ * wrapping at the ends. The one answer to which source is next, for the keys
+ * on that page and for the top bar's switcher, so that the two cannot differ.
+ *
+ * @param {readonly Source[]} sources the sources followed
+ * @param {string} activeId
+ * @param {1 | -1} step
+ * @returns {Source | undefined} undefined when there is nowhere else to go
+ */
+export function neighbourSource(sources, activeId, step) {
+  return neighbourProfile(sourcesByName(sources), activeId, step)
+}
+
+/**
+ * Where a source's page is, as the router is given it.
+ *
+ * @param {string} sourceId
+ */
+export function sourcePageLocation(sourceId) {
+  return { name: 'communitySource', params: { sourceId } }
 }
