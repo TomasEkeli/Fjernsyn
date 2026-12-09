@@ -535,7 +535,7 @@ describe('Communities', () => {
         expect(wrapper.find('.activeStopName').text()).toBe('Music')
       })
 
-      it('shows only the active set"s sources as pills', async () => {
+      it('shows only the active set\'s sources as pills', async () => {
         const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'set:s1' })
         await flushPromises()
 
@@ -549,7 +549,7 @@ describe('Communities', () => {
         expect(sourceChips(wrapper)).toHaveLength(0)
       })
 
-      it('writes a pill under a set to that set"s own hidden list', async () => {
+      it('writes a pill under a set to that set\'s own hidden list', async () => {
         const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['a', 'b'] }], activeStop: 'set:s1' })
         await flushPromises()
 
@@ -686,7 +686,7 @@ describe('Communities', () => {
         expect([inSelect.defaultPrevented, underPrompt.defaultPrevented]).toEqual([false, false])
       })
 
-      it('does not zap on a source"s own page', async () => {
+      it('does not zap on a source\'s own page', async () => {
         store.setGetter('getCommunitySources', [ALPHA, BETA])
         store.setGetter('getCommunitiesSets', MUSIC)
         mountWithApp(CommunitiesWall, { store, props: { sourceId: 'a', title: 'Alpha' }, stubs: { FtElementList: true, FtAutoLoadNextPageWrapper: false } })

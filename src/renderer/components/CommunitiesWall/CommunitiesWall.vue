@@ -241,13 +241,13 @@ import { KeyboardShortcuts } from '../../../constants'
  * under a set they are its members', each set keeping its own in
  * `communitiesSetsHidden`, so that a source off in one set is on in another;
  * under a single source there are none. A source's page has no switcher and
- * no chips, as it is one source's wall. Then the refresh widget, which says how fresh the
- * wall is, or what is being done to it, the refresh or the crawl, with how
- * far along it is. At the far end the Watched and AI pills, the same
- * settings as on every wall that has them, and the order the wall is in:
- * upvotes, shared on community, video published or views, with a button
- * beside it that reverses it. Which shares count
- * for the order is which sources are shown: the stop's and its chips' on Communities, the
+ * no chips, as it is one source's wall. Then the refresh widget, which says
+ * how fresh the wall is, or what is being done to it, the refresh or the
+ * crawl, with how far along it is. At the far end the Watched and AI pills,
+ * the same settings as on every wall that has them, and the order the wall
+ * is in: upvotes, shared on community, video published or views, with a
+ * button beside it that reverses it. Which shares count for the order is
+ * which sources are shown: the stop's and its chips' on Communities, the
  * source's own on its page (`communityValues` in helpers/communities/
  * shares.js). Last, on HackerTube's own page only, one of HackerTube's
  * categories, which leaves only the videos HackerTube put in it

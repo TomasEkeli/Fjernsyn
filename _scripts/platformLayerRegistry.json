@@ -119,7 +119,7 @@
     },
     {
       "path": "src/renderer/store/modules/settings.js",
-      "reason": "the PeerTube settings: enablePeerTube, peerTubeSearchSource, peerTubeShowNsfw; the layer search page's: defaultSearchScope, searchRememberedParameters, searchLatched; Communities' communitiesStarterSourcesOffered, the starter sources offered once already; communitiesStarterSetDone, the old mark for the original six, read but no longer written; communitiesSourcesHidden, the sources whose chips are off on Communities; communitiesSort, the order of the communities walls; communitiesSortDescending, whether that order is reversed"
+      "reason": "the PeerTube settings: enablePeerTube, peerTubeSearchSource, peerTubeShowNsfw; the layer search page's: defaultSearchScope, searchRememberedParameters, searchLatched; Communities' communitiesStarterSourcesOffered, the starter sources offered once already; communitiesStarterSetDone, the old mark for the original six, read but no longer written; communitiesSourcesHidden, the sources whose chips are off on Communities; communitiesSets, the named sets of sources, each a stop of the switcher; communitiesActiveStop, the stop Communities is on, machine bound; communitiesSetsHidden, the sources whose chips are off under each set; communitiesShippedSetsApplied, the shipped sets made already; communitiesSort, the order of the communities walls; communitiesSortDescending, whether that order is reversed"
     },
     {
       "path": "src/renderer/views/Settings/Settings.vue",

@@ -60,7 +60,7 @@ describe('stopSources', () => {
 })
 
 describe('hiddenForStop and hiddenWithStop', () => {
-  it('reads the all list under all sources and the set"s own list under a set', () => {
+  it('reads the all list under all sources and the set\'s own list under a set', () => {
     const stops = sourceStops(SOURCES, SETS)
     expect(hiddenForStop(stops[0], ['a'], { s1: ['b'] })).toEqual(['a'])
     expect(hiddenForStop(stops[1], ['a'], { s1: ['b'] })).toEqual(['b'])
@@ -87,7 +87,7 @@ describe('setsWithout and setsHiddenForMembers', () => {
     ])
   })
 
-  it('cuts each set"s hidden list to the members it still has, and drops entries of sets that are gone', () => {
+  it('cuts each set\'s hidden list to the members it still has, and drops entries of sets that are gone', () => {
     expect(setsHiddenForMembers({ s1: ['a', 'b'], old: ['a'] }, [{ id: 's1', name: 'Music', sourceIds: ['a'] }])).toEqual({ s1: ['a'] })
   })
 })
