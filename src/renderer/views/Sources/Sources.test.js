@@ -309,10 +309,13 @@ describe('the Sources page', () => {
       ])
     })
 
-    it('makes no set from a name that is empty or only spaces', async () => {
+    it('makes no set from a name that is empty or only spaces, and says why', async () => {
       const wrapper = await mountSources()
 
       await submit(wrapper.find('.newSet').findComponent(FtInput), '   ')
+      expect(wrapper.find('.followStatus').text()).toBe('A set needs a name.')
+      expect(wrapper.find('.followStatus').attributes('role')).toBe('status')
+
       await submit(wrapper.find('.newSet').findComponent(FtInput), '')
 
       expect(written()).toEqual([])
@@ -382,14 +385,47 @@ describe('the Sources page', () => {
       expect(setRows(wrapper)[0].findComponent(FtInput).exists()).toBe(false)
     })
 
-    it('does not rename a set to a blank name, and keeps the field open', async () => {
+    it('does not rename a set to a blank name, says why, and keeps the field open', async () => {
       const wrapper = await mountSources()
 
       await setRows(wrapper)[0].find('.renameButton').trigger('click')
       await submit(setRows(wrapper)[0].findComponent(FtInput), '  ')
 
       expect(written()).toEqual([])
+      expect(wrapper.find('.followStatus').text()).toBe('A set needs a name.')
       expect(setRows(wrapper)[0].findComponent(FtInput).exists()).toBe(true)
+    })
+
+    it('puts the cursor in the rename field when it opens, and back on Rename when it closes', async () => {
+      const wrapper = await mountSources()
+      const rename = setRows(wrapper)[0].find('.renameButton')
+
+      await rename.trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(setRows(wrapper)[0].find('.renameInput input').element)
+
+      await submit(setRows(wrapper)[0].findComponent(FtInput), 'Jazz')
+
+      expect(setRows(wrapper)[0].findComponent(FtInput).exists()).toBe(false)
+      expect(document.activeElement).toBe(rename.element)
+    })
+
+    it('says on Rename and Edit sources whether what they open is open', async () => {
+      const wrapper = await mountSources()
+      const row = setRows(wrapper)[0]
+      const expanded = () => [row.find('.renameButton'), row.find('.editButton')].map(button => button.attributes('aria-expanded'))
+
+      expect(expanded()).toEqual(['false', 'false'])
+
+      await row.find('.renameButton').trigger('click')
+      expect(expanded()).toEqual(['true', 'false'])
+
+      await row.find('.editButton').trigger('click')
+      expect(expanded()).toEqual(['true', 'true'])
+
+      await row.find('.renameButton').trigger('click')
+      await row.find('.editButton').trigger('click')
+      expect(expanded()).toEqual(['false', 'false'])
     })
 
     it('deletes a set after the prompt, with its hidden entry, and not when it is cancelled', async () => {

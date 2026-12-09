@@ -61,6 +61,7 @@
               <div class="setAbout">
                 <FtInput
                   v-if="renaming?.id === set.id"
+                  ref="renameInput"
                   class="renameInput"
                   :placeholder="$t('Sources.Set Name Placeholder')"
                   :action-button-label="$t('Sources.Rename')"
@@ -82,14 +83,17 @@
                 :aria-label="set.name"
               >
                 <FtButton
+                  :ref="button => keepRenameButton(set.id, button)"
                   class="renameButton"
                   :label="$t('Sources.Rename')"
+                  :aria-expanded="renaming?.id === set.id"
                   :disabled="!ready"
                   @click="toggleRename(set)"
                 />
                 <FtButton
                   class="editButton"
                   :label="$t('Sources.Edit Members')"
+                  :aria-expanded="editing === set.id"
                   :disabled="!ready"
                   @click="toggleEdit(set.id)"
                 />
@@ -489,10 +493,40 @@ async function writeSets(next) {
   }
 }
 
+/** The field a set is renamed in: one at a time, but a list as it is in a loop */
+const renameInputs = useTemplateRef('renameInput')
+
+/** @type {Map<string, any>} the Rename button of each set, to give focus back to */
+const renameButtons = new Map()
+
+/**
+ * @param {string} id
+ * @param {any} button null when the button is gone
+ */
+function keepRenameButton(id, button) {
+  if (button === null) {
+    renameButtons.delete(id)
+  } else {
+    renameButtons.set(id, button)
+  }
+}
+
+/**
+ * The name is refused quietly otherwise, which looks like a broken button
+ */
+function refuseBlankName() {
+  status.value = { text: t('Sources.Set Name Blank'), refused: true }
+}
+
 async function makeSet() {
   const name = newSetName.value.trim()
 
-  if (!ready.value || name === '') { return }
+  if (!ready.value) { return }
+
+  if (name === '') {
+    refuseBlankName()
+    return
+  }
 
   if (await writeSets([...storedSets(), { id: crypto.randomUUID(), name, sourceIds: [] }])) {
     newSetName.value = ''
@@ -502,8 +536,18 @@ async function makeSet() {
 /**
  * @param {{ id: string, name: string }} set
  */
-function toggleRename(set) {
-  renaming.value = renaming.value?.id === set.id ? null : { id: set.id, name: set.name }
+async function toggleRename(set) {
+  if (renaming.value?.id === set.id) {
+    renaming.value = null
+    return
+  }
+
+  renaming.value = { id: set.id, name: set.name }
+
+  // The field is placed before the buttons, so a keyboard user would otherwise
+  // have to go back to it
+  await nextTick()
+  renameInputs.value?.[0]?.focus()
 }
 
 /**
@@ -520,10 +564,17 @@ function toggleEdit(id) {
 async function renameSet(id, text) {
   const name = text.trim()
 
-  if (name === '') { return }
+  if (name === '') {
+    refuseBlankName()
+    return
+  }
 
   if (await writeSets(storedSets().map(set => set.id === id ? { ...set, name } : set))) {
     renaming.value = null
+
+    // The field the focus was in is gone, and it would drop to the page
+    await nextTick()
+    renameButtons.get(id)?.$el.focus()
   }
 }
 

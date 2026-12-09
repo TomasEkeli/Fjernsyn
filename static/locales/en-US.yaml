@@ -439,6 +439,8 @@ Sources:
   New Set: New set
   # In the field that names a set, when making one or renaming one
   Set Name Placeholder: Name of the set
+  # Under the follow field, when a set is made or renamed with a blank name
+  Set Name Blank: A set needs a name.
   # The button on a set that lets its name be typed over, and its tooltip
   Rename: Rename
   # The button on a set that opens the list of sources to tick for it
