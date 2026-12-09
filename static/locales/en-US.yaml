@@ -2080,9 +2080,9 @@ KeyboardShortcutPrompt:
   Focus Secondary Search: Focus on the secondary search bar (if one is present)
   Next Profile: Switch to the next profile (on the Subscriptions page)
   Previous Profile: Switch to the previous profile (on the Subscriptions page)
-  # The same keys as the two above: they step profiles on the Subscriptions page and stops on Communities
-  Next Stop: Switch to the next stop (on the Communities page)
-  Previous Stop: Switch to the previous stop (on the Communities page)
+  # The same keys as the two above: they step profiles on the Subscriptions page, stops on Communities and sources on a source's own page
+  Next Stop: Switch to the next stop (on the Communities page) or the next source (on a source's page)
+  Previous Stop: Switch to the previous stop (on the Communities page) or the previous source (on a source's page)
   Captions: Toggle captions ON/OFF
   Stats: Show video statistics
   Fullscreen: Toggle fullscreen

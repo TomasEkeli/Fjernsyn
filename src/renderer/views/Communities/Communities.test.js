@@ -647,7 +647,11 @@ describe('Communities', () => {
         await flushPromises()
         store.dispatched.length = 0
 
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, repeat: true }))
+        // Held down: kept from scrolling the page, and no step
+        const held = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, repeat: true, cancelable: true })
+        document.dispatchEvent(held)
+        expect(held.defaultPrevented).toBe(true)
+
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
 
         const input = document.createElement('input')

@@ -124,13 +124,13 @@ function keyboardShortcutHandler(event) {
     return
   }
 
-  // Avoid handling events due to user holding a key (not released)
-  if (event.repeat) { return }
-
   const step = zapStepForKey(event)
   if (step === 0) { return }
 
+  // A held key is kept from scrolling the page, and steps once
   event.preventDefault()
+
+  if (event.repeat) { return }
 
   const next = neighbourProfile(sourcesByName(store.getters.getCommunitySources), route.params.sourceId, step)
   if (next) {

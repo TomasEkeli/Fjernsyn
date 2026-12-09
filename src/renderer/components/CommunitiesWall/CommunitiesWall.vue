@@ -666,15 +666,16 @@ function refresh() {
 /**
  * Ctrl+Right and Ctrl+Left zap to the next and previous stop, as the
  * switcher's triangles do. Only on Communities: a source's page has no stops,
- * and steps between sources instead (views/CommunitySource).
+ * and steps between sources instead (views/CommunitySource). A held key is
+ * kept from scrolling the page, and zaps once.
  *
  * @param {KeyboardEvent} event
+ * @param {1 | -1} step
  */
-function zapStop(event) {
-  const step = zapStepForKey(event)
-  if (step === 0) { return }
-
+function zapStop(event, step) {
   event.preventDefault()
+
+  if (event.repeat) { return }
 
   const next = neighbourProfile(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesSets), stop.value._id, step)
   if (next) {
@@ -695,12 +696,16 @@ function keyboardShortcutHandler(event) {
     return
   }
 
+  if (props.sourceId === null) {
+    const step = zapStepForKey(event)
+    if (step !== 0) {
+      zapStop(event, step)
+      return
+    }
+  }
+
   // Avoid handling events due to user holding a key (not released)
   if (event.repeat) { return }
-
-  if (props.sourceId === null) {
-    zapStop(event)
-  }
 
   switch (event.key.toLowerCase()) {
     case 'f5':
