@@ -712,6 +712,11 @@ describe('the Communities store', () => {
     const SHIPPED_IDS = ['shipped:documentaries', 'shipped:music', 'shipped:tech', 'shipped:video']
     const EXISTING = { id: 's1', name: 'Mine', sourceIds: ['lemmy:mine@example.org'] }
 
+    /** The test starter set is HackerTube alone, which is in Tech, so a video starter is followed by hand */
+    function followVideoStarter(state) {
+      state.communitySources['lemmy:mealtimevideos@lemmy.cafe'] = { _id: 'lemmy:mealtimevideos@lemmy.cafe', kind: 'lemmy', followedAt: 1 }
+    }
+
     it('makes the shipped sets on open, keeping any set already there', async () => {
       const state = freshState()
       settingsFor(state).communitiesSets = [EXISTING]
@@ -740,10 +745,30 @@ describe('the Communities store', () => {
 
     it('lands on Video the first time, when no stop was ever chosen', async () => {
       const state = freshState()
+      followVideoStarter(state)
 
       await communities.actions.openCommunities(contextFor(state))
 
       expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'set:shipped:video')
+    })
+
+    it('lands on the first set with a followed source when no video starter is followed', async () => {
+      const state = freshState()
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(updateActiveStop).toHaveBeenCalledTimes(1)
+      expect(updateActiveStop).toHaveBeenCalledWith(settingsFor(state), 'set:shipped:tech')
+    })
+
+    it('stays on All sources when no shipped set has a followed source', async () => {
+      const state = freshState()
+      starterSources.mockImplementationOnce(() => [])
+
+      await communities.actions.openCommunities(contextFor(state))
+
+      expect(settingsFor(state).communitiesSets).toHaveLength(4)
+      expect(updateActiveStop).not.toHaveBeenCalled()
     })
 
     it('leaves a chosen stop alone', async () => {
@@ -787,6 +812,7 @@ describe('the Communities store', () => {
       shippedSetsToApply.mockImplementationOnce(applied => [...real.shippedSetsToApply(applied), unnamed])
       withShippedSetsApplied.mockImplementationOnce(applied => [...real.withShippedSetsApplied(applied), unnamed.id].sort())
       const state = freshState()
+      followVideoStarter(state)
 
       await communities.actions.openCommunities(contextFor(state))
 

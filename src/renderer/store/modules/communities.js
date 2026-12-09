@@ -617,14 +617,15 @@ export const SHIPPED_SET_NAMES = Object.freeze({
  * after the sets already there, and lists them as made. A set is stored with a
  * plain name, in the language it is made in, like any set the reader makes. A
  * set already stored under a shipped id is the reader's and is kept as it is.
- * The first time, with no stop ever chosen, the wall moves to Video. A write
+ * The first time, with no stop ever chosen, the wall moves to the first of them
+ * that has a followed source in it, Video if it has one. A write
  * that fails is logged and leaves Communities open: nothing is listed as made
  * until the sets are written, so the next open tries again. A set with no name
  * (`SHIPPED_SET_NAMES`) is skipped alone, and not listed as made.
  *
  * @param {any} context
  */
-async function applyShippedSets({ rootGetters, dispatch }) {
+async function applyShippedSets({ state, rootGetters, dispatch }) {
   const toApply = shippedSetsToApply(rootGetters.getCommunitiesShippedSetsApplied)
   if (toApply.length === 0) { return }
 
@@ -655,11 +656,17 @@ async function applyShippedSets({ rootGetters, dispatch }) {
     return
   }
 
+  // Video made marks the first application. The wall lands on the first set
+  // made with a followed source in it: an empty set is no place to land.
   if (rootGetters.getCommunitiesActiveStop === '' && made.some(set => set.id === 'shipped:video')) {
-    try {
-      await dispatch('updateCommunitiesActiveStop', 'set:shipped:video')
-    } catch (error) {
-      console.error('Communities: made the shipped sets, but could not move to Video', error)
+    const landing = made.find(set => set.sourceIds.some(sourceId => Object.hasOwn(state.communitySources, sourceId)))
+
+    if (landing !== undefined) {
+      try {
+        await dispatch('updateCommunitiesActiveStop', `set:${landing.id}`)
+      } catch (error) {
+        console.error(`Communities: made the shipped sets, but could not move to ${landing.id}`, error)
+      }
     }
   }
 }
