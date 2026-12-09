@@ -1836,16 +1836,30 @@ async function refreshSabrCredentials(reloadPlaybackContext) {
   if (sabrRefreshInProgress || !sabrStream) return
   sabrRefreshInProgress = true
 
+  // The session this refresh belongs to, held rather than read again below.
+  // Fetching credentials takes a round trip to YouTube, and `sabrStream` can
+  // change under it: `releaseSabrRegulator` clears it on every teardown, and
+  // a rebuild replaces it. Reading it again afterwards threw a TypeError
+  // instead of refreshing anything, which left the wall unanswered and the
+  // ladder silent from that attempt on (seen 2026-12-09 at attempt 5).
+  const session = sabrStream
+
   try {
-    const formatIdsBefore = sabrStream.getFormatIds()
+    const formatIdsBefore = session.getFormatIds()
 
     /** @type {{ sabrData: object, formatIds: string[] } | null} */
     const result = await new Promise((resolve) => {
       emit('sabr-refresh-requested', { onResult: resolve, reloadPlaybackContext })
     })
 
+    // The player went away, or moved on to a session of its own. Cleaning a
+    // session up rejects whatever was parked on it, so this refresh has
+    // nobody left to answer and saying anything to the old session would only
+    // install credentials into something already finished.
+    if (sabrStream !== session) { return }
+
     if (!result) {
-      sabrStream.abandonRefresh(new Error('SABR credential refresh failed'))
+      session.abandonRefresh(new Error('SABR credential refresh failed'))
       return
     }
 
@@ -1858,11 +1872,11 @@ async function refreshSabrCredentials(reloadPlaybackContext) {
       (sabrWallInjectionEnabled && shouldAbandonRefresh())
 
     if (formatsChanged) {
-      sabrStream.abandonRefresh(new Error('SABR formats changed across refresh'))
+      session.abandonRefresh(new Error('SABR formats changed across refresh'))
       return
     }
 
-    sabrStream.refresh(result.sabrData)
+    session.refresh(result.sabrData)
   } finally {
     sabrRefreshInProgress = false
   }
