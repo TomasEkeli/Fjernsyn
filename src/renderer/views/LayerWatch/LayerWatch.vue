@@ -194,6 +194,7 @@
               :title="video.title"
               :is-live="isLive"
               :is-upcoming="video.isUpcoming"
+              :captions="captions"
             />
             <LayerDownloadButton
               v-else

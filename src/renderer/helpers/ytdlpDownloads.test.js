@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { statusText, whereText } from './ytdlpDownloads'
+import { qualityOptions, qualityText, statusText, whereText } from './ytdlpDownloads'
 
 vi.mock('../i18n/index', async () => {
   const { createTestI18n } = await import('../testing/i18n')
@@ -43,5 +43,50 @@ describe('where a download is going, in the panel', () => {
   it('says a cancelled PeerTube download starts over, not resumes', () => {
     expect(statusText(download({ status: 'cancelled' }))).toBe('Cancelled. Nothing was kept, press download again to start over')
     expect(statusText(download({ videoId: 'dQw4w9WgXcQ', status: 'cancelled' }))).toBe('Cancelled. Press download again to resume')
+  })
+})
+
+/**
+ * @param {object} overrides
+ */
+function caption(overrides) {
+  return { url: 'https://example.invalid/captions', language: 'en', label: 'English', mimeType: 'text/vtt', ...overrides }
+}
+
+describe('the download menu', () => {
+  it('offers no transcript for a video without captions', () => {
+    expect(qualityOptions().some(option => String(option.value).startsWith('transcript:'))).toBe(false)
+    expect(qualityOptions([]).at(-1)).toEqual({ label: 'Download audio only', value: 'audio' })
+  })
+
+  it('offers a transcript per language, under the divider, labelled as the track is', () => {
+    const options = qualityOptions([caption({}), caption({ language: 'nb', label: 'Norsk bokmål' })])
+
+    expect(options.slice(-3)).toEqual([
+      { type: 'divider' },
+      { label: 'Download English transcript', value: 'transcript:en' },
+      { label: 'Download Norsk bokmål transcript', value: 'transcript:nb' },
+    ])
+  })
+
+  it('offers a language once when the video has it uploaded and automatic both', () => {
+    const options = qualityOptions([caption({ label: 'English' }), caption({ label: 'English (auto-generated)', isAutomatic: true })])
+
+    expect(options.filter(option => String(option.value).startsWith('transcript:'))).toEqual([
+      { label: 'Download English transcript', value: 'transcript:en' },
+    ])
+  })
+
+  it('leaves out auto-translated tracks, since YouTube makes one per request', () => {
+    const options = qualityOptions([caption({}), caption({ language: 'de', label: 'German (translated)', isAutotranslated: true })])
+
+    expect(options.filter(option => String(option.value).startsWith('transcript:'))).toEqual([
+      { label: 'Download English transcript', value: 'transcript:en' },
+    ])
+  })
+
+  it('names the language of a finished transcript, rather than a height', () => {
+    expect(qualityText(download({ quality: 'transcript:nb', audioOnly: false, height: null }))).toBe('Norwegian Bokmål transcript')
+    expect(qualityText(download({ quality: '1080', height: 1080 }))).toBe('1080p')
   })
 })
