@@ -346,13 +346,13 @@ Communities:
   # list, the one that shows every followed source
   All Sources: All sources
   # The title of the list of stops the switcher opens
-  Stop Select: Stop Select
+  Stop Select: What the wall shows
   # The titles of the triangles either side of the switcher, which zap to the
   # stop before or after the one shown. {stop} is that stop's name
-  'Previous Stop: {stop}': 'Previous stop: {stop}'
-  'Next Stop: {stop}': 'Next stop: {stop}'
+  'Previous Stop: {stop}': 'Previous: {stop}'
+  'Next Stop: {stop}': 'Next: {stop}'
   # The title of the switcher's button, which opens the list of stops
-  Toggle Stop List: Toggle Stop List
+  Toggle Stop List: Choose what the wall shows
   # Beside the select choosing the wall's order
   Sort By: Sort by
   # The wall's orders, each the most or the newest first
@@ -2111,8 +2111,8 @@ KeyboardShortcutPrompt:
   Next Profile: Switch to the next profile (on the Subscriptions page)
   Previous Profile: Switch to the previous profile (on the Subscriptions page)
   # The same keys as the two above: they step profiles on the Subscriptions page, stops on Communities and sources on a source's own page
-  Next Stop: Switch to the next stop (on the Communities page) or the next source (on a source's page)
-  Previous Stop: Switch to the previous stop (on the Communities page) or the previous source (on a source's page)
+  Next Stop: Show the next set of sources (on the Communities page) or the next source (on a source's page)
+  Previous Stop: Show the previous set of sources (on the Communities page) or the previous source (on a source's page)
   Captions: Toggle captions ON/OFF
   Stats: Show video statistics
   Fullscreen: Toggle fullscreen
