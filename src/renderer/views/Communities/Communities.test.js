@@ -81,11 +81,13 @@ function share(index, votes) {
 /**
  * @param {object} [options]
  * @param {import('vue').Component | true} [options.list] what stands in for the wall's list
+ * @param {Element} [options.attachTo] for a test that moves focus, which jsdom does only in the document
  */
-function mountCommunities({ list = true } = {}) {
+function mountCommunities({ list = true, attachTo } = {}) {
   return mountWithApp(Communities, {
     store,
     stubs: { FtElementList: list, FtAutoLoadNextPageWrapper: false },
+    attachTo,
   })
 }
 
@@ -511,13 +513,17 @@ describe('Communities', () => {
        * @param {object[]} [options.sources]
        * @param {object[]} [options.sets]
        * @param {string} [options.activeStop]
+       * @param {Element} [options.attachTo]
        */
-      function mountOnStop({ sources = [ALPHA, BETA], sets = [], activeStop = '' } = {}) {
+      function mountOnStop({ sources = [ALPHA, BETA], sets = [], activeStop = '', attachTo } = {}) {
         store.setGetter('getCommunitySources', sources)
         store.setGetter('getCommunitiesSets', sets)
         store.setGetter('getCommunitiesActiveStop', activeStop)
-        return mountCommunities()
+        return mountCommunities({ attachTo })
       }
+
+      // The ring: All sources, the set Music, and Beta, the source in no set
+      const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
 
       it('shows the switcher on Communities and the stop it is on', async () => {
         const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'set:s1' })
@@ -557,6 +563,66 @@ describe('Communities', () => {
         await flushPromises()
 
         expect(wrapper.find('.zapButton').exists()).toBe(false)
+      })
+
+      it('opens the list of stops from its button, naming every stop in ring order', async () => {
+        const wrapper = mountOnStop({ sets: MUSIC, attachTo: document.body })
+        await flushPromises()
+
+        expect(wrapper.find('.stopList').isVisible()).toBe(false)
+
+        await wrapper.find('.stopButton').trigger('click')
+
+        expect(wrapper.find('.stopList').isVisible()).toBe(true)
+        expect(wrapper.findAll('.stop .stopName').map(name => name.text())).toEqual(['All sources', 'Music', 'Beta'])
+        expect(wrapper.findAll('.stop').map(stop => stop.attributes('aria-selected'))).toEqual(['true', 'false', 'false'])
+      })
+
+      it('goes to the stop picked from the list, and closes the list', async () => {
+        const wrapper = mountOnStop({ sets: MUSIC, attachTo: document.body })
+        await flushPromises()
+        store.dispatched.length = 0
+        await wrapper.find('.stopButton').trigger('click')
+
+        await wrapper.findAll('.stop')[1].trigger('click')
+
+        expect(store.dispatched).toEqual([{ type: 'updateCommunitiesActiveStop', payload: 'set:s1' }])
+        expect(wrapper.find('.stopList').isVisible()).toBe(false)
+      })
+
+      it('closes the list on Escape', async () => {
+        const wrapper = mountOnStop({ sets: MUSIC, attachTo: document.body })
+        await flushPromises()
+        await wrapper.find('.stopButton').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('.stopList').isVisible()).toBe(true)
+
+        await wrapper.find('.stopList').trigger('keydown', { key: 'Escape' })
+        await flushPromises()
+
+        expect(wrapper.find('.stopList').isVisible()).toBe(false)
+      })
+
+      it('zaps to the stop before and the stop after, wrapping around at the ends', async () => {
+        const wrapper = mountOnStop({ sets: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        // From All sources, the first stop: back to the last, forward to the second
+        await wrapper.find('.zapButton.previous').trigger('click')
+        await wrapper.find('.zapButton.next').trigger('click')
+
+        store.setGetter('getCommunitiesActiveStop', 'source:b')
+        await flushPromises()
+
+        // From the last stop: forward to the first, All sources, whose id is ''
+        await wrapper.find('.zapButton.next').trigger('click')
+
+        expect(store.dispatched).toEqual([
+          { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
+          { type: 'updateCommunitiesActiveStop', payload: 'set:s1' },
+          { type: 'updateCommunitiesActiveStop', payload: '' },
+        ])
       })
 
       it('says no source is shown on a set whose members were all unfollowed, rather than nothing shared', async () => {
