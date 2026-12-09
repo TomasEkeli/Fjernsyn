@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSabrRegulator, SabrReloadLoopError } from './SabrRegulator'
 
-// The sessions themselves are the player's business. What is wanted here is
-// the `recovery` object the regulator hands each one, which is where every
-// decision this file is about is taken, and which nothing else exposes.
+// Every decision below is taken in the `recovery` object the regulator hands
+// a session, and nothing else exposes it.
 const sessions = vi.hoisted(() => [])
 
 vi.mock('./SabrSchemePlugin', () => ({
@@ -21,10 +20,8 @@ const SERVER_RELOAD = 'the server asked for a player reload'
 
 /**
  * A regulator serving one player, and the `recovery` its session was given.
- *
- * The player is a stand-in with no media element, so the buffer reads as
- * empty everywhere. That is what a video which has never served looks like,
- * which is the case every test here is about.
+ * The player has no media element, so the buffer reads empty: a video that
+ * has never served, which is every case here.
  */
 function serving() {
   const regulator = createSabrRegulator()
@@ -61,8 +58,8 @@ describe('a server requested player reload', () => {
   it('is answered in place, which keeps the player and the buffer', () => {
     const { recovery } = serving()
 
-    // Not `rebuild`: that unloads the player for 8 to 10 seconds, and the
-    // server is asking for a fresh player response, not for a new player
+    // Not `rebuild`: the server wants a fresh player response, not a new
+    // player, and a rebuild costs 8 to 10 seconds of black
     expect(serverAsksForAReload(recovery).action).toBe('refresh')
   })
 
@@ -79,16 +76,14 @@ describe('a server requested player reload', () => {
     const { recovery } = serving()
 
     serverAsksForAReload(recovery)
-    recovery.noteServerReloadAnswered(SERVER_RELOAD)
+    recovery.noteServerReloadAnswered(SERVER_RELOAD, false)
 
     vi.advanceTimersByTime(30_000)
 
     const decision = serverAsksForAReload(recovery)
 
-    // `fall-back`, not `give-up`: the ladder's verdict stops the video with
-    // an error, and on the 9th of December 2026 the legacy formats played
-    // this video when SABR could not. See
-    // thoughts/2026-12-09-server-reload-loop.md
+    // Not `give-up`, which stops the video with an error: on the 9th of
+    // December 2026 the legacy formats played what SABR would not
     expect(decision.action).toBe('fall-back')
     expect(decision.error).toBeInstanceOf(SabrReloadLoopError)
     expect(decision.error.message).toContain('1 fresh player response')
@@ -99,10 +94,8 @@ describe('a server requested player reload', () => {
 
     serverAsksForAReload(recovery)
 
-    // Running on is what the regulator used to answer with once its budget
-    // was spent, and it meant doing nothing at all: the server asked about
-    // 1,900 more times and the viewer watched a spinner until shaka's own
-    // segment timeout fired, minutes later
+    // `run-on` was the old answer once the budget was spent, and it did
+    // nothing: about 1,900 more reloads and a spinner until shaka timed out
     for (const elapsed of [60_000, 600_000, 3_600_000]) {
       vi.advanceTimersByTime(elapsed)
 
@@ -119,19 +112,17 @@ describe('a server requested player reload', () => {
     recovery.noteMediaServed()
     vi.advanceTimersByTime(29_000)
 
-    // The clock measures one episode of the server asking, not the video's
-    // whole life: media is proof that the last response we fetched was the
-    // answer, so a later reload is about something else
+    // The clock measures one episode, not the video's whole life: media
+    // proves the last response was the answer
     expect(serverAsksForAReload(recovery).action).toBe('refresh')
   })
 
   it('is not answered at all once the session has been ended under it', () => {
     const { recovery } = serving()
 
-    // An in place answer leaves the session alive, so audio and video both
-    // reach a decision and both are told to refresh; only the first of them
-    // starts one. A session ended by something heavier is a different matter:
-    // there is no longer anything to refresh
+    // An in place answer leaves the session alive, so audio and video are
+    // both told to refresh and only the first starts one. A session ended by
+    // something heavier has nothing left to refresh
     expect(serverAsksForAReload(recovery, { sessionEnded: true }).action).toBe('abort')
   })
 
@@ -140,12 +131,12 @@ describe('a server requested player reload', () => {
 
     for (let second = 0; second < 10; second++) {
       serverAsksForAReload(recovery)
-      recovery.noteServerReloadAnswered(SERVER_RELOAD)
+      recovery.noteServerReloadAnswered(SERVER_RELOAD, false)
       vi.advanceTimersByTime(1000)
     }
 
-    // A refusal arriving after all that still finds both rebuilds unspent:
-    // the two budgets answer different questions and used to share a counter
+    // Both rebuilds are still unspent: the two budgets answer different
+    // questions and used to share a counter
     const abandoned = recovery.decideOnRefreshAbandoned({ reason: 'formats changed', sessionEnded: false })
 
     expect(abandoned.action).toBe('rebuild')

@@ -83,7 +83,7 @@ const SERVER_RELOAD_REASON = 'the server asked for a player reload'
  * @property {boolean} loopSuspicionLogged whether this request has already said it suspects a loop
  * @property {?object} serverReload the decoded `ReloadPlaybackContext` from a
  * `RELOAD_PLAYER_RESPONSE` part, waiting to be answered once the response has
- * been read to the end
+ * been read
  * @property {number} generation
  * @property {import('./SabrRegulator').SabrRecovery} recovery who decides what to do when the server stops serving
  * @property {(abrRequest: VideoPlaybackAbrRequest, builtAtGeneration: number) => number} applyCredentials
@@ -372,13 +372,12 @@ function actOnRecoveryDecision(decision, currentState, operationInputs, reloadLa
 /**
  * Answers the server's request for a player reload, real or injected.
  *
- * The cheap answer is the one the reference implementation gives: fetch the
- * player response the server's token names, install its streaming URL, and
- * send the same segment request again. That keeps the player and the buffer,
- * so the regulator can afford to give it many times, and it is what the
+ * The cheap answer is the reference implementation's: fetch the player
+ * response the token names, install its streaming URL, send the same segment
+ * request again. The player and the buffer survive it, which is what the
  * `refresh` decision means everywhere else.
  *
- * Either returns the retried request's response or throws.
+ * Returns the retried request's response, or throws.
  *
  * @param {OperationInputs} operationInputs
  * @param {CurrentState} currentState
@@ -394,15 +393,21 @@ async function answerServerReload(operationInputs, currentState, reloadPlaybackC
   if (decision.action === 'refresh') {
     return refreshAndRetry(operationInputs, currentState, {
       reloadPlaybackContext,
-      noteStarted: () => currentState.recovery.noteServerReloadAnswered(SERVER_RELOAD_REASON),
+      noteStarted: () => currentState.recovery.noteServerReloadAnswered(
+        SERVER_RELOAD_REASON,
+        currentState.sabrStreamState.hasServedMedia,
+      ),
     })
   }
 
   if (decision.action === 'fall-back') {
-    // CRITICAL so that the view hears it at all: shaka answers a RECOVERABLE
-    // error by retrying into the same wall. The URI is a `sabr:` one, which
-    // is how the view tells a failed transport from a failed format and sends
-    // the ring to the legacy URLs.
+    if (decision.log) {
+      console.warn(decision.log)
+    }
+
+    // CRITICAL so the view hears it: shaka answers a RECOVERABLE error by
+    // retrying into the same wall. The `sabr:` URI is how the view tells a
+    // failed transport from a failed format.
     throw new ShakaError(
       ShakaError.Severity.CRITICAL,
       ShakaError.Category.NETWORK,
@@ -499,16 +504,16 @@ async function parkUntilRefreshed(operationInputs, currentState) {
 
 /**
  * Swaps fresh credentials into the running session and sends this request
- * again against them, with neither the player nor the buffer torn down.
+ * again, with neither the player nor the buffer torn down.
  *
- * Audio and video arrive together and only the first one starts the refresh;
+ * Audio and video arrive together and only the first starts the refresh;
  * both park on it and both resume against the new credentials.
  *
  * @param {OperationInputs} operationInputs
  * @param {CurrentState} currentState
  * @param {object} [options]
- * @param {object} [options.reloadPlaybackContext] the server's own reload
- * token, where the server is what asked for the fresh player response
+ * @param {object} [options.reloadPlaybackContext] the server's reload token,
+ * where the server is what asked for the fresh player response
  * @param {() => void} [options.noteStarted] tells the regulator a refresh is
  * beginning, called only for the request that starts one
  * @returns {Promise<shaka.extern.Response>}
@@ -836,11 +841,9 @@ async function doRequest(
             const reloadPlaybackContext = decodePart(data, ReloadPlaybackContext)
             if (!reloadPlaybackContext) break
 
-            // Recorded here and answered below, once the response has been
-            // read to its end. A decision reached inside the part loop cannot
-            // park the request and retry it, which is what answering this
-            // costs least, and the remedy it could reach from here was the
-            // session rebuild that made the loop of 2026-12-09 so expensive.
+            // Recorded here, answered once the response has been read to its
+            // end. A decision taken inside the part loop cannot park the
+            // request and retry it, which is the cheapest answer there is.
             currentState.serverReload = reloadPlaybackContext
             break
           }
@@ -883,14 +886,13 @@ async function doRequest(
     throw createRecoverableNetworkError(ShakaError.Code.TIMEOUT, operationInputs.uri, operationInputs.requestType)
   }
 
-  // The server asked for a player reload: the part loop recorded it, and this
-  // is where it is answered, with the whole response read and the request
-  // still alive to be parked and sent again.
+  // The part loop recorded a server reload and this answers it, with the
+  // response read and the request still alive to be parked and sent again.
   //
   // An injected reload is decided here rather than in the part loop because a
-  // fabricated part would have to be spliced into a stream that has already
-  // been read; everything downstream of the decode is what is being tested,
-  // and this is where that starts.
+  // fabricated part would have to be spliced into a stream already read.
+  // Everything downstream of the decode is what is being tested, and this is
+  // where that starts.
   const serverReload = currentState.serverReload ?? (
     sabrWallInjectionEnabled && shouldInjectServerReload(currentState.sabrStreamState.requestNumber)
       ? injectedReloadPlaybackContext()
@@ -1410,9 +1412,9 @@ export function createSabrSession(sabrData, recovery, getPlayer, getManifest, pl
      * either `refresh` or `abandonRefresh`. Not `once`: a session can need
      * refreshing more than once.
      *
-     * The payload carries the server's own reload token where the server is
-     * what asked for the fresh player response, and nothing where the refusal
-     * is ours to interpret.
+     * The payload carries the server's reload token where the server asked
+     * for the fresh player response, and nothing where the refusal is ours
+     * to interpret.
      * @param {(payload: { reloadPlaybackContext?: object }) => void} callback
      */
     onRefreshNeeded(callback) {

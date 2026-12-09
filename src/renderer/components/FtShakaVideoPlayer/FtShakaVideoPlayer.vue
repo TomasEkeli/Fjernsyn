@@ -1827,21 +1827,19 @@ let sabrRefreshInProgress = false
  * tearing down the player. If the refresh cannot complete, the plugin's
  * parked requests fall back to the full player reload by themselves.
  *
- * @param {object} [reloadPlaybackContext] the server's own reload token,
- * where a `RELOAD_PLAYER_RESPONSE` part is what asked for this. It names the
- * playback context to fetch, so the response describes somewhere to continue
- * from rather than the context the server has just finished.
+ * @param {object} [reloadPlaybackContext] the server's reload token, where a
+ * `RELOAD_PLAYER_RESPONSE` part asked for this. It names the context to
+ * fetch, so the response describes somewhere to continue from.
  */
 async function refreshSabrCredentials(reloadPlaybackContext) {
   if (sabrRefreshInProgress || !sabrStream) return
   sabrRefreshInProgress = true
 
-  // The session this refresh belongs to, held rather than read again below.
-  // Fetching credentials takes a round trip to YouTube, and `sabrStream` can
-  // change under it: `releaseSabrRegulator` clears it on every teardown, and
-  // a rebuild replaces it. Reading it again afterwards threw a TypeError
-  // instead of refreshing anything, which left the wall unanswered and the
-  // ladder silent from that attempt on (seen 2026-12-09 at attempt 5).
+  // Held rather than read again below. Fetching credentials is a round trip
+  // to YouTube, and `sabrStream` can change under it: `releaseSabrRegulator`
+  // clears it on every teardown and a rebuild replaces it. Reading it again
+  // threw a TypeError instead of refreshing anything, which left the wall
+  // unanswered and the ladder silent from there on (2026-12-09, attempt 5).
   const session = sabrStream
 
   try {
@@ -1852,14 +1850,15 @@ async function refreshSabrCredentials(reloadPlaybackContext) {
       emit('sabr-refresh-requested', { onResult: resolve, reloadPlaybackContext })
     })
 
-    // The player went away, or moved on to a session of its own. Cleaning a
-    // session up rejects whatever was parked on it, so this refresh has
-    // nobody left to answer and saying anything to the old session would only
-    // install credentials into something already finished.
+    // The player went away, or moved on to a session of its own. Cleanup
+    // rejects whatever was parked, so there is nothing left to answer and
+    // speaking to the old session would only feed something already finished.
     if (sabrStream !== session) { return }
 
     if (!result) {
-      session.abandonRefresh(new Error('SABR credential refresh failed'))
+      session.abandonRefresh(new Error(reloadPlaybackContext
+        ? 'the player response the server asked for could not be fetched'
+        : 'SABR credential refresh failed'))
       return
     }
 
@@ -1877,6 +1876,10 @@ async function refreshSabrCredentials(reloadPlaybackContext) {
     }
 
     session.refresh(result.sabrData)
+
+    if (reloadPlaybackContext) {
+      console.warn('[SABR recovery] the player response the server asked for is installed, retrying the segment')
+    }
   } finally {
     sabrRefreshInProgress = false
   }
