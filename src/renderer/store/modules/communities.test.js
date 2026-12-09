@@ -9,6 +9,7 @@ import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
 import { wallVideos } from '../../helpers/communities/shares'
 import { STARTER_SOURCE_IDS, starterSources } from '../../helpers/communities/starterSet'
 import { SyncEvents } from '../../../constants'
+import { loadEnUSMessages } from '../../testing/i18n'
 import { SHIPPED_SETS, shippedSetsToApply, withShippedSetsApplied } from '../../helpers/communities/shippedSets'
 import communities, { SHIPPED_SET_NAMES } from './communities'
 
@@ -803,6 +804,20 @@ describe('the Communities store', () => {
 
     it('names every shipped set, so that none is skipped for want of a name', () => {
       expect(SHIPPED_SETS.map(set => set.id).filter(id => !Object.hasOwn(SHIPPED_SET_NAMES, id))).toEqual([])
+    })
+
+    // The name is resolved once and stored as plain text, so a key with no
+    // string behind it would be stored as the key itself and never repaired
+    it('has a string in the English locale behind the name key of every shipped set', () => {
+      const messages = loadEnUSMessages()
+
+      const names = SHIPPED_SETS.map(({ id }) => {
+        const key = SHIPPED_SET_NAMES[id]()
+        return [key, key.split('.').reduce((node, part) => node?.[part], messages)]
+      })
+
+      expect(names.filter(([, text]) => typeof text !== 'string' || text.trim() === '').map(([key]) => key)).toEqual([])
+      expect(names).toHaveLength(4)
     })
 
     it('skips a shipped set with no name alone, and makes the others', async () => {
