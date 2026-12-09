@@ -32,6 +32,7 @@ vi.mock('../../store/index', async () => {
         getCommunitiesSourcesHidden: [],
         getCommunitiesSort: 'votes',
         getCommunitiesSortDescending: true,
+        isAnyPromptOpen: false,
         getCommunitySource: () => undefined,
         getCommunityShare: () => undefined,
         getCommunitySourceData: () => undefined,
@@ -412,6 +413,26 @@ describe('a source\'s page', () => {
       await press({ key: 'ArrowRight' })
 
       expect(push).not.toHaveBeenCalled()
+    })
+
+    it('does not step while a select has focus, nor while a prompt is open, and leaves the key to them', async () => {
+      const { router } = await openSourcePage(MEALTIME._id)
+      const push = vi.spyOn(router, 'push')
+
+      const select = document.createElement('select')
+      document.body.appendChild(select)
+      select.focus()
+      const inSelect = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+      select.dispatchEvent(inSelect)
+      select.remove()
+
+      store.setGetter('isAnyPromptOpen', true)
+      const underPrompt = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(underPrompt)
+      store.setGetter('isAnyPromptOpen', false)
+
+      expect(push).not.toHaveBeenCalled()
+      expect([inSelect.defaultPrevented, underPrompt.defaultPrevented]).toEqual([false, false])
     })
   })
 })

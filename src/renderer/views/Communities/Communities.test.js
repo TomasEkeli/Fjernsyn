@@ -36,6 +36,7 @@ vi.mock('../../store/index', async () => {
         getCommunitiesSetsHidden: {},
         getCommunitiesSort: 'votes',
         getCommunitiesSortDescending: true,
+        isAnyPromptOpen: false,
         getHideWatchedSubs: false,
         getHistoryCacheById: {},
         getHideAiVideos: false,
@@ -662,6 +663,27 @@ describe('Communities', () => {
         input.remove()
 
         expect(store.dispatched).toEqual([])
+      })
+
+      it('does not zap while a select has focus, nor while a prompt is open, and leaves the key to them', async () => {
+        mountOnStop({ sets: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        const select = document.createElement('select')
+        document.body.appendChild(select)
+        select.focus()
+        const inSelect = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+        select.dispatchEvent(inSelect)
+        select.remove()
+
+        store.setGetter('isAnyPromptOpen', true)
+        const underPrompt = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true })
+        document.body.dispatchEvent(underPrompt)
+        store.setGetter('isAnyPromptOpen', false)
+
+        expect(store.dispatched).toEqual([])
+        expect([inSelect.defaultPrevented, underPrompt.defaultPrevented]).toEqual([false, false])
       })
 
       it('does not zap on a source"s own page', async () => {

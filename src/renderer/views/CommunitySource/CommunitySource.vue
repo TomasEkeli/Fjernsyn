@@ -127,6 +127,17 @@ function keyboardShortcutHandler(event) {
   const step = zapStepForKey(event)
   if (step === 0) { return }
 
+  // Ctrl with an arrow is a select's own, and a prompt's to keep
+  const target = event.target
+  if (target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+    return
+  }
+
+  if (store.getters.isAnyPromptOpen) {
+    return
+  }
+
   // A held key is kept from scrolling the page, and steps once
   event.preventDefault()
 

@@ -666,13 +666,25 @@ function refresh() {
 /**
  * Ctrl+Right and Ctrl+Left zap to the next and previous stop, as the
  * switcher's triangles do. Only on Communities: a source's page has no stops,
- * and steps between sources instead (views/CommunitySource). A held key is
- * kept from scrolling the page, and zaps once.
+ * and steps between sources instead (views/CommunitySource). Not while a
+ * field or a select has focus, where Ctrl with an arrow is the control's own,
+ * nor under a prompt. A held key is kept from scrolling the page, and zaps
+ * once.
  *
  * @param {KeyboardEvent} event
  * @param {1 | -1} step
  */
 function zapStop(event, step) {
+  const target = event.target
+  if (target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+    return
+  }
+
+  if (store.getters.isAnyPromptOpen) {
+    return
+  }
+
   event.preventDefault()
 
   if (event.repeat) { return }
