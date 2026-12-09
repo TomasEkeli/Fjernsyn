@@ -681,7 +681,7 @@ describe('Communities', () => {
         const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['gone'] }], activeStop: 'set:s1' })
         await flushPromises()
 
-        expect(wrapper.find('.message').text()).toBe('This set has no followed source left. Edit it on the Sources page.')
+        expect(wrapper.find('.message').text()).toBe('This set has no followed source. Edit it on the Sources page.')
       })
     })
 

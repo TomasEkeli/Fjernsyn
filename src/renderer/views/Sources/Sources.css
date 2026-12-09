@@ -31,6 +31,65 @@
   margin-block-end: 16px;
 }
 
+/* The sets, above the followed sources */
+.sets {
+  margin-block-end: 16px;
+}
+
+.setList {
+  list-style: none;
+  margin-block: 0 12px;
+  margin-inline: 0;
+  padding: 0;
+}
+
+.set {
+  border-block-start: 1px solid var(--scrollbar-color);
+  padding-block: 8px;
+}
+
+.setHead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.setAbout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.setName {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.setMembers {
+  color: var(--tertiary-text-color);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.setActions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.renameInput,
+.newSetInput {
+  max-inline-size: 640px;
+}
+
+.setMembersEdit {
+  margin-block-start: 8px;
+}
+
 .message {
   color: var(--tertiary-text-color);
 }

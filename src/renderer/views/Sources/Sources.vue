@@ -41,6 +41,91 @@
           @click="importSources"
         />
       </div>
+      <section
+        class="sets"
+        :aria-label="$t('Sources.Sets')"
+      >
+        <h3>
+          {{ $t('Sources.Sets') }}
+        </h3>
+        <ul
+          v-if="setRows.length > 0"
+          class="setList"
+        >
+          <li
+            v-for="set in setRows"
+            :key="set.id"
+            class="set"
+          >
+            <div class="setHead">
+              <div class="setAbout">
+                <FtInput
+                  v-if="renaming?.id === set.id"
+                  class="renameInput"
+                  :placeholder="$t('Sources.Set Name Placeholder')"
+                  :action-button-label="$t('Sources.Rename')"
+                  :force-action-button-icon-name="['fas', 'check']"
+                  :value="renaming.name"
+                  :show-label="false"
+                  @input="renaming.name = $event"
+                  @click="renameSet(set.id, $event)"
+                />
+                <span
+                  v-else
+                  class="setName"
+                >{{ set.name }}</span>
+                <span class="setMembers">{{ set.memberNames.length > 0 ? set.memberNames.join(', ') : $t('Sources.Set Empty') }}</span>
+              </div>
+              <div
+                class="setActions"
+                role="group"
+                :aria-label="set.name"
+              >
+                <FtButton
+                  class="renameButton"
+                  :label="$t('Sources.Rename')"
+                  :disabled="!ready"
+                  @click="toggleRename(set)"
+                />
+                <FtButton
+                  class="editButton"
+                  :label="$t('Sources.Edit Members')"
+                  :disabled="!ready"
+                  @click="toggleEdit(set.id)"
+                />
+                <FtButton
+                  class="deleteButton"
+                  :label="$t('Sources.Delete Set')"
+                  :disabled="!ready"
+                  @click="deleteAsked = set"
+                />
+              </div>
+            </div>
+            <FtCheckboxList
+              v-if="editing === set.id"
+              class="setMembersEdit"
+              :title="$t('Sources.Set Members', { name: set.name })"
+              :labels="sources.map(source => source.name)"
+              :values="sources.map(source => source._id)"
+              :model-value="set.memberIds"
+              @update:model-value="setMembers(set.id, $event)"
+            />
+          </li>
+        </ul>
+        <div class="newSet">
+          <FtInput
+            class="newSetInput"
+            :placeholder="$t('Sources.Set Name Placeholder')"
+            :action-button-label="$t('Sources.New Set')"
+            :force-action-button-icon-name="['fas', 'plus']"
+            :value="newSetName"
+            :disabled="!ready"
+            :show-label="false"
+            @input="newSetName = $event"
+            @click="makeSet"
+          />
+        </div>
+      </section>
       <FtLoader
         v-if="!ready"
       />
@@ -90,6 +175,14 @@
       :is-first-option-destructive="true"
       @click="handleUnfollowPrompt"
     />
+    <FtPrompt
+      v-if="deleteAsked !== null"
+      :label="$t('Sources.Delete Set Prompt', { name: deleteAsked.name })"
+      :option-names="[$t('Sources.Delete Set'), $t('Cancel')]"
+      :option-values="['delete', 'cancel']"
+      :is-first-option-destructive="true"
+      @click="handleDeletePrompt"
+    />
   </div>
 </template>
 
@@ -99,6 +192,7 @@ import { useI18n } from 'vue-i18n'
 
 import FtButton from '../../components/FtButton/FtButton.vue'
 import FtCard from '../../components/ft-card/ft-card.vue'
+import FtCheckboxList from '../../components/FtCheckboxList/FtCheckboxList.vue'
 import FtInput from '../../components/FtInput/FtInput.vue'
 import FtLoader from '../../components/FtLoader/FtLoader.vue'
 import FtPrompt from '../../components/FtPrompt/FtPrompt.vue'
@@ -106,8 +200,10 @@ import FtPrompt from '../../components/FtPrompt/FtPrompt.vue'
 import store from '../../store/index'
 
 import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
+import { setsChanged, setsHiddenChanged } from '../../helpers/communities/setsChanged'
 import { sourceInstance, sourceKindLabel } from '../../helpers/communities/sourceLabels'
 import { sourcesByName } from '../../helpers/communities/sourceChips'
+import { ALL_STOP_ID, setsHiddenForMembers, setsWithout, sourceStops } from '../../helpers/communities/sourceSets'
 import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileWithPicker } from '../../helpers/utils'
 
 /**
@@ -124,6 +220,15 @@ import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileW
  * not bring the older ones back.
  *
  * Each source opens its own page (`views/CommunitySource`).
+ *
+ * Above the list are the sets: named groups of the followed sources, which
+ * the switcher on Communities reads as stops (`helpers/communities/sourceSets.js`).
+ * A set is made by typing a name, renamed, given its members by ticking
+ * sources, and deleted after a prompt. A source can be in several sets, and a
+ * set can hold none. A blank name is refused. Unfollowing a source takes it
+ * out of every set, in the store. Each set keeps its own pill states, so a
+ * membership write cuts them to the members left, and deleting a set drops
+ * its entry and puts Communities back on All sources if it was on that set.
  *
  * The followed sources export as an OPML file, and an OPML file imports,
  * following every source in it a kind recognises and is not followed
@@ -321,6 +426,145 @@ async function importSources() {
     showToast(t('Sources.Import Failed'))
   } finally {
     importing.value = false
+  }
+}
+
+/**
+ * The sets as the wall reads them, which is `sourceSets.js`'s own check of
+ * what is stored, got by taking out a source that no set can hold
+ *
+ * @returns {import('../../helpers/communities/sourceSets').SourceSet[]}
+ */
+function storedSets() {
+  return setsWithout(store.getters.getCommunitiesSets, '')
+}
+
+/**
+ * Each set with the followed sources in it, by name. `sourceIds` is all it
+ * lists, followed or not: a source not followed yet, from a restored backup,
+ * stays in its set until the set is edited by hand.
+ */
+const setRows = computed(() => storedSets().map(set => ({
+  ...set,
+  memberIds: sources.value.filter(source => set.sourceIds.includes(source._id)).map(source => source._id),
+  memberNames: sources.value.filter(source => set.sourceIds.includes(source._id)).map(source => source.name),
+})))
+
+/** What is in the new set's field */
+const newSetName = ref('')
+
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} the set being renamed, and the name in its field */
+const renaming = ref(null)
+
+/** @type {import('vue').Ref<string | null>} the id of the set whose members are open for editing */
+const editing = ref(null)
+
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} the set the prompt asks about */
+const deleteAsked = ref(null)
+
+/**
+ * Writes the sets, then the off lists cut to what they now hold when that
+ * changes them, so that a source taken out of a set and put back comes back
+ * with its pill on
+ *
+ * @param {import('../../helpers/communities/sourceSets').SourceSet[]} next
+ * @returns {Promise<boolean>} whether the sets were written
+ */
+async function writeSets(next) {
+  try {
+    if (setsChanged(store.getters.getCommunitiesSets, next)) {
+      await store.dispatch('updateCommunitiesSets', next)
+    }
+
+    const hidden = setsHiddenForMembers(store.getters.getCommunitiesSetsHidden, next)
+
+    if (setsHiddenChanged(store.getters.getCommunitiesSetsHidden, hidden)) {
+      await store.dispatch('updateCommunitiesSetsHidden', hidden)
+    }
+
+    return true
+  } catch (error) {
+    console.error('Sources: could not write the sets', error)
+    showToast(t('Sources.Sets Failed'))
+    return false
+  }
+}
+
+async function makeSet() {
+  const name = newSetName.value.trim()
+
+  if (!ready.value || name === '') { return }
+
+  if (await writeSets([...storedSets(), { id: crypto.randomUUID(), name, sourceIds: [] }])) {
+    newSetName.value = ''
+  }
+}
+
+/**
+ * @param {{ id: string, name: string }} set
+ */
+function toggleRename(set) {
+  renaming.value = renaming.value?.id === set.id ? null : { id: set.id, name: set.name }
+}
+
+/**
+ * @param {string} id
+ */
+function toggleEdit(id) {
+  editing.value = editing.value === id ? null : id
+}
+
+/**
+ * @param {string} id
+ * @param {string} text what is in the field
+ */
+async function renameSet(id, text) {
+  const name = text.trim()
+
+  if (name === '') { return }
+
+  if (await writeSets(storedSets().map(set => set.id === id ? { ...set, name } : set))) {
+    renaming.value = null
+  }
+}
+
+/**
+ * @param {string} id
+ * @param {string[]} memberIds the followed sources the set now holds
+ */
+async function setMembers(id, memberIds) {
+  const followed = new Set(sources.value.map(source => source._id))
+
+  await writeSets(storedSets().map(set => set.id === id
+    ? { ...set, sourceIds: [...memberIds, ...set.sourceIds.filter(sourceId => !followed.has(sourceId))] }
+    : set
+  ))
+}
+
+/**
+ * @param {'delete' | 'cancel' | null} answer
+ */
+async function handleDeletePrompt(answer) {
+  const asked = deleteAsked.value
+  deleteAsked.value = null
+
+  if (answer !== 'delete' || asked === null) { return }
+
+  const stored = storedSets()
+  const stop = sourceStops([], stored).find(candidate => candidate.setId === asked.id)
+  const wasActive = stop !== undefined && stop._id === store.getters.getCommunitiesActiveStop
+
+  if (!await writeSets(stored.filter(set => set.id !== asked.id))) { return }
+
+  if (editing.value === asked.id) { editing.value = null }
+  if (renaming.value?.id === asked.id) { renaming.value = null }
+
+  if (wasActive) {
+    try {
+      await store.dispatch('updateCommunitiesActiveStop', ALL_STOP_ID)
+    } catch (error) {
+      console.error('Sources: could not leave the deleted set\'s stop', error)
+    }
   }
 }
 

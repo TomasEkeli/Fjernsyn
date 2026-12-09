@@ -76,7 +76,7 @@ const settingsOf = new WeakMap()
 /** @param {object} state */
 function settingsFor(state) {
   if (!settingsOf.has(state)) {
-    settingsOf.set(state, { communitiesStarterSourcesOffered: [], communitiesStarterSetDone: false, communitiesSourcesHidden: [] })
+    settingsOf.set(state, { communitiesStarterSourcesOffered: [], communitiesStarterSetDone: false, communitiesSourcesHidden: [], communitiesSets: [], communitiesSetsHidden: {} })
   }
   return settingsOf.get(state)
 }
@@ -87,10 +87,16 @@ const updateStarterSourcesOffered = vi.fn(async (settings, value) => { settings.
 /** Likewise, for the sources whose chips are off */
 const updateSourcesHidden = vi.fn(async (settings, value) => { settings.communitiesSourcesHidden = value })
 
+/** Likewise, for the sets and the sources off under each */
+const updateSets = vi.fn(async (settings, value) => { settings.communitiesSets = value })
+const updateSetsHidden = vi.fn(async (settings, value) => { settings.communitiesSetsHidden = value })
+
 /** The settings module's updaters, by action */
 const SETTINGS_UPDATERS = {
   updateCommunitiesStarterSourcesOffered: updateStarterSourcesOffered,
   updateCommunitiesSourcesHidden: updateSourcesHidden,
+  updateCommunitiesSets: updateSets,
+  updateCommunitiesSetsHidden: updateSetsHidden,
 }
 
 function contextFor(state) {
@@ -102,6 +108,8 @@ function contextFor(state) {
       get getCommunitiesStarterSourcesOffered() { return settings.communitiesStarterSourcesOffered },
       get getCommunitiesStarterSetDone() { return settings.communitiesStarterSetDone },
       get getCommunitiesSourcesHidden() { return settings.communitiesSourcesHidden },
+      get getCommunitiesSets() { return settings.communitiesSets },
+      get getCommunitiesSetsHidden() { return settings.communitiesSetsHidden },
     },
     commit: (type, payload) => communities.mutations[type](state, payload),
     dispatch: (type, payload) => Object.hasOwn(SETTINGS_UPDATERS, type)
@@ -1461,6 +1469,45 @@ describe('the Communities store', () => {
       expect(communities.getters.getCommunitySourceData(state)('hackertube')).toBeUndefined()
       // Details belong to the video, which another source still shares
       expect(state.communityVideos.aaaaaaaaaaa).toBeDefined()
+    })
+
+    it('takes it out of every set and out of their hidden lists, and leaves a set it empties', async () => {
+      const state = await bothState()
+      const settings = settingsFor(state)
+      settings.communitiesSets = [
+        { id: 's1', name: 'Music', sourceIds: ['hackertube', MEALTIME._id] },
+        { id: 's2', name: 'Talks', sourceIds: [MEALTIME._id] },
+        { id: 's3', name: 'Other', sourceIds: ['hackertube'] },
+      ]
+      settings.communitiesSetsHidden = { s1: [MEALTIME._id, 'hackertube'], s2: [MEALTIME._id], s3: [] }
+
+      await communities.actions.unfollowCommunitySource(contextFor(state), MEALTIME._id)
+
+      expect(updateSets).toHaveBeenCalledWith(settings, [
+        { id: 's1', name: 'Music', sourceIds: ['hackertube'] },
+        { id: 's2', name: 'Talks', sourceIds: [] },
+        { id: 's3', name: 'Other', sourceIds: ['hackertube'] },
+      ])
+      expect(updateSetsHidden).toHaveBeenCalledWith(settings, { s1: ['hackertube'], s2: [], s3: [] })
+    })
+
+    it('writes no set when the source was in none, and stays unfollowed when the sets cannot be written', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const state = await bothState()
+      const settings = settingsFor(state)
+      settings.communitiesSets = [{ id: 's1', name: 'Music', sourceIds: ['hackertube'] }]
+      settings.communitiesSetsHidden = { s1: ['hackertube'] }
+
+      await communities.actions.unfollowCommunitySource(contextFor(state), MEALTIME._id)
+
+      expect(updateSets).not.toHaveBeenCalled()
+      expect(updateSetsHidden).not.toHaveBeenCalled()
+
+      updateSets.mockRejectedValueOnce(new Error('locked'))
+      await communities.actions.unfollowCommunitySource(contextFor(state), 'hackertube')
+
+      expect(state.communitySources).toEqual({})
+      expect(console.error).toHaveBeenCalled()
     })
 
     it('takes it off at once, and puts everything back when the datastore cannot remove it', async () => {

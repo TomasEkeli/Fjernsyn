@@ -8,7 +8,9 @@ import { trySource } from '../../helpers/communities/follow'
 import { createHostMemory, createPeerTubeLinkResolver, knownPeerTubeVideos } from '../../helpers/communities/peertubeLinks'
 import { keepSourceFetch, lastAttemptOf, lastRefreshOf, refreshCommunitySources, refreshIsDue } from '../../helpers/communities/refresh'
 import { sharesToPut } from '../../helpers/communities/shares'
+import { setsChanged, setsHiddenChanged } from '../../helpers/communities/setsChanged'
 import { hiddenSourcesWith } from '../../helpers/communities/sourceChips'
+import { setsHiddenForMembers, setsWithout } from '../../helpers/communities/sourceSets'
 import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '../../helpers/communities/starterSet'
 
 /**
@@ -41,8 +43,8 @@ import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '.
  *
  * A source is followed by a URL pasted on the Sources page, once asking it
  * has shown it can be (`helpers/communities/follow.js`), and unfollowed
- * there, which removes its record, its shares and its own data; the videos'
- * details stay, as they belong to the video.
+ * there, which removes its record, its shares and its own data, and takes it
+ * out of every set; the videos' details stay, as they belong to the video.
  */
 
 /** @import { Share, Source } from '../../helpers/communities/shares' */
@@ -297,10 +299,15 @@ const actions = {
    * on its way put back meanwhile; and put back as it was if main could not
    * remove it.
    *
+   * Once it is gone it leaves every set, and every set's off list
+   * (helpers/communities/sourceSets.js); a set it leaves empty stays. As with
+   * the chip a follow turns on, a setting that cannot be written leaves the
+   * source unfollowed.
+   *
    * @param {any} context
    * @param {string} sourceId
    */
-  async unfollowCommunitySource({ state, commit }, sourceId) {
+  async unfollowCommunitySource({ state, commit, rootGetters, dispatch }, sourceId) {
     const held = {
       source: state.communitySources[sourceId],
       shares: Object.values(state.communityShares).filter(share => share.sourceId === sourceId),
@@ -317,6 +324,26 @@ const actions = {
     }
 
     commit('removeCommunitySource', sourceId)
+
+    const sets = setsWithout(rootGetters.getCommunitiesSets, sourceId)
+
+    if (setsChanged(rootGetters.getCommunitiesSets, sets)) {
+      try {
+        await dispatch('updateCommunitiesSets', sets)
+      } catch (error) {
+        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its sets`, error)
+      }
+    }
+
+    const setsHidden = setsHiddenForMembers(rootGetters.getCommunitiesSetsHidden, sets)
+
+    if (setsHiddenChanged(rootGetters.getCommunitiesSetsHidden, setsHidden)) {
+      try {
+        await dispatch('updateCommunitiesSetsHidden', setsHidden)
+      } catch (error) {
+        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its sets' off lists`, error)
+      }
+    }
   },
 
   /**

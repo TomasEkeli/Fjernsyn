@@ -341,7 +341,7 @@ Communities:
   No Sources Shown: No source is shown. Switch one on above.
   # Instead of the wall, when the stop is a set and none of its sources is
   # followed any more, so that there is no chip to switch on
-  Set Empty: This set has no followed source left. Edit it on the Sources page.
+  Set Empty: This set has no followed source. Edit it on the Sources page.
   # The name of the first stop of the switcher above the chips, and of its
   # list, the one that shows every followed source
   All Sources: All sources
@@ -424,6 +424,28 @@ Sources:
   # Sources page, named as the top bar names it
   Not Followed: 'This source is not followed. {sources} lists those that are.'
   Read Failed: The followed sources could not be read.
+  # The heading of the sets, above the followed sources
+  Sets: Sets
+  # The button, and its tooltip, that makes a set of the name typed beside it
+  # (the field's placeholder is Set Name Placeholder)
+  New Set: New set
+  # In the field that names a set, when making one or renaming one
+  Set Name Placeholder: Name of the set
+  # The button on a set that lets its name be typed over, and its tooltip
+  Rename: Rename
+  # The button on a set that opens the list of sources to tick for it
+  Edit Members: Edit sources
+  # The button on a set that deletes it
+  Delete Set: Delete
+  # The question before a set is deleted. {name} is the set's name
+  Delete Set Prompt: 'Delete {name}?'
+  # The title of the list of sources to tick for a set. {name} is the set's name
+  Set Members: 'Sources in {name}'
+  # Under a set's name, when none of its sources is followed: the set is new,
+  # or the sources it had have been unfollowed
+  Set Empty: No followed source is in this set.
+  # A toast, when the sets could not be saved
+  Sets Failed: Could not save the sets
   # The buttons that write the followed sources to an OPML file, and follow
   # the sources an OPML file lists
   Export: Export

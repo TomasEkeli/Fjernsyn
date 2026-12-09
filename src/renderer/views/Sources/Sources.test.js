@@ -18,6 +18,9 @@ vi.mock('../../store/index', async () => {
         getCommunitiesGrabFailed: false,
         getCommunitySources: [],
         getCommunityShares: [],
+        getCommunitiesSets: [],
+        getCommunitiesSetsHidden: {},
+        getCommunitiesActiveStop: '',
       },
     }),
   }
@@ -104,6 +107,9 @@ describe('the Sources page', () => {
     store.setGetter('getCommunitiesGrabFailed', false)
     store.setGetter('getCommunitySources', [MEALTIME, HACKERTUBE])
     store.setGetter('getCommunityShares', [share(HACKERTUBE, 'aaaaaaaaaaa'), share(HACKERTUBE, 'bbbbbbbbbbb'), share(MEALTIME, 'aaaaaaaaaaa')])
+    store.setGetter('getCommunitiesSets', [])
+    store.setGetter('getCommunitiesSetsHidden', {})
+    store.setGetter('getCommunitiesActiveStop', '')
     vi.mocked(showToast).mockClear()
   })
 
@@ -257,6 +263,173 @@ describe('the Sources page', () => {
 
     expect(unfollowed()).toEqual([{ type: 'unfollowCommunitySource', payload: MEALTIME._id }])
     expect(showToast).toHaveBeenCalledWith('Unfollowed mealtimevideos@lemmy.cafe')
+  })
+
+  describe('sets', () => {
+    const lemmy = (id, name) => ({ _id: id, kind: 'lemmy', url: `https://lemmy.cafe/c/${name.toLowerCase()}`, name })
+    const SOURCES = [lemmy('c', 'Gamma'), lemmy('a', 'Alpha'), lemmy('b', 'Beta')]
+    const MUSIC = { id: 's1', name: 'Music', sourceIds: ['a', 'b'] }
+    const TALKS = { id: 's2', name: 'Talks', sourceIds: ['c'] }
+
+    /** What the page dispatched to the sets settings and the active stop, in order */
+    const written = () => store.dispatched.filter(({ type }) => /^updateCommunities(Sets|SetsHidden|ActiveStop)$/.test(type))
+
+    const setRows = wrapper => wrapper.findAll('.set')
+
+    /**
+     * Types into an input of the page and confirms it, as Enter would
+     *
+     * @param {import('@vue/test-utils').VueWrapper} input
+     * @param {string} text
+     */
+    async function submit(input, text) {
+      input.vm.$emit('input', text)
+      input.vm.$emit('click', text)
+      await flushPromises()
+    }
+
+    beforeEach(() => {
+      store.setGetter('getCommunitySources', SOURCES)
+      store.setGetter('getCommunitiesSets', [MUSIC, TALKS])
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001')
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('makes a set from the name typed', async () => {
+      store.setGetter('getCommunitiesSets', [MUSIC])
+      const wrapper = await mountSources()
+
+      await submit(wrapper.find('.newSet').findComponent(FtInput), '  Films ')
+
+      expect(written()).toEqual([
+        { type: 'updateCommunitiesSets', payload: [MUSIC, { id: '00000000-0000-4000-8000-000000000001', name: 'Films', sourceIds: [] }] },
+      ])
+    })
+
+    it('makes no set from a name that is empty or only spaces', async () => {
+      const wrapper = await mountSources()
+
+      await submit(wrapper.find('.newSet').findComponent(FtInput), '   ')
+      await submit(wrapper.find('.newSet').findComponent(FtInput), '')
+
+      expect(written()).toEqual([])
+    })
+
+    it('lists each set with its members named, by name', async () => {
+      const wrapper = await mountSources()
+
+      const rows = setRows(wrapper)
+      expect(rows.map(row => row.find('.setName').text())).toEqual(['Music', 'Talks'])
+      expect(rows.map(row => row.find('.setMembers').text())).toEqual(['Alpha, Beta', 'Gamma'])
+    })
+
+    it('shows a set whose members are all unfollowed, and says it is empty', async () => {
+      store.setGetter('getCommunitiesSets', [{ id: 's1', name: 'Music', sourceIds: ['gone'] }, { id: 's2', name: 'New', sourceIds: [] }])
+      const wrapper = await mountSources()
+
+      const rows = setRows(wrapper)
+      expect(rows.map(row => row.find('.setName').text())).toEqual(['Music', 'New'])
+      expect(rows.map(row => row.find('.setMembers').text())).toEqual(['No followed source is in this set.', 'No followed source is in this set.'])
+    })
+
+    it('edits membership through the checkbox list, over every followed source by name', async () => {
+      const wrapper = await mountSources()
+
+      await setRows(wrapper)[0].find('.editButton').trigger('click')
+      const boxes = wrapper.findAll('.set input[type="checkbox"]')
+      expect(boxes.map(box => box.attributes('value'))).toEqual(['a', 'b', 'c'])
+      expect(boxes.map(box => box.element.checked)).toEqual([true, true, false])
+
+      await boxes[2].setValue(true)
+      await flushPromises()
+
+      expect(written()).toEqual([{ type: 'updateCommunitiesSets', payload: [{ ...MUSIC, sourceIds: ['a', 'b', 'c'] }, TALKS] }])
+    })
+
+    it('prunes the set\'s hidden list when a member is taken out, and writes none when nothing in it changes', async () => {
+      store.setGetter('getCommunitiesSetsHidden', { s2: ['c'], s1: ['b'] })
+      const wrapper = await mountSources()
+
+      await setRows(wrapper)[0].find('.editButton').trigger('click')
+      await wrapper.findAll('.set input[type="checkbox"]')[1].setValue(false)
+      await flushPromises()
+
+      expect(written()).toEqual([
+        { type: 'updateCommunitiesSets', payload: [{ ...MUSIC, sourceIds: ['a'] }, TALKS] },
+        { type: 'updateCommunitiesSetsHidden', payload: { s1: [], s2: ['c'] } },
+      ])
+
+      store.dispatched.length = 0
+      await wrapper.findAll('.set input[type="checkbox"]')[2].setValue(true)
+      await flushPromises()
+
+      expect(written().map(({ type }) => type)).toEqual(['updateCommunitiesSets'])
+    })
+
+    it('renames a set, keeping its id and members, and writes no hidden list', async () => {
+      store.setGetter('getCommunitiesSetsHidden', { s2: ['c'], s1: ['b'] })
+      const wrapper = await mountSources()
+
+      await setRows(wrapper)[0].find('.renameButton').trigger('click')
+      const input = setRows(wrapper)[0].findComponent(FtInput)
+      expect(input.props('value')).toBe('Music')
+      await submit(input, ' Jazz ')
+
+      expect(written()).toEqual([{ type: 'updateCommunitiesSets', payload: [{ id: 's1', name: 'Jazz', sourceIds: ['a', 'b'] }, TALKS] }])
+      expect(setRows(wrapper)[0].findComponent(FtInput).exists()).toBe(false)
+    })
+
+    it('does not rename a set to a blank name, and keeps the field open', async () => {
+      const wrapper = await mountSources()
+
+      await setRows(wrapper)[0].find('.renameButton').trigger('click')
+      await submit(setRows(wrapper)[0].findComponent(FtInput), '  ')
+
+      expect(written()).toEqual([])
+      expect(setRows(wrapper)[0].findComponent(FtInput).exists()).toBe(true)
+    })
+
+    it('deletes a set after the prompt, with its hidden entry, and not when it is cancelled', async () => {
+      store.setGetter('getCommunitiesSetsHidden', { s1: ['b'], s2: ['c'] })
+      const wrapper = await mountSources()
+
+      await setRows(wrapper)[0].find('.deleteButton').trigger('click')
+      expect(wrapper.findComponent(FtPrompt).props('label')).toBe('Delete Music?')
+
+      wrapper.findComponent(FtPrompt).vm.$emit('click', 'cancel')
+      await flushPromises()
+      expect(written()).toEqual([])
+      expect(wrapper.findComponent(FtPrompt).exists()).toBe(false)
+
+      await setRows(wrapper)[0].find('.deleteButton').trigger('click')
+      wrapper.findComponent(FtPrompt).vm.$emit('click', 'delete')
+      await flushPromises()
+
+      expect(written()).toEqual([
+        { type: 'updateCommunitiesSets', payload: [TALKS] },
+        { type: 'updateCommunitiesSetsHidden', payload: { s2: ['c'] } },
+      ])
+    })
+
+    it('falls back to All sources when the set deleted was the stop Communities is on, and leaves the stop otherwise', async () => {
+      store.setGetter('getCommunitiesActiveStop', 'set:s2')
+      const wrapper = await mountSources()
+
+      await setRows(wrapper)[0].find('.deleteButton').trigger('click')
+      wrapper.findComponent(FtPrompt).vm.$emit('click', 'delete')
+      await flushPromises()
+      expect(written().map(({ type }) => type)).toEqual(['updateCommunitiesSets'])
+
+      store.dispatched.length = 0
+      await setRows(wrapper)[1].find('.deleteButton').trigger('click')
+      wrapper.findComponent(FtPrompt).vm.$emit('click', 'delete')
+      await flushPromises()
+
+      expect(written()).toContainEqual({ type: 'updateCommunitiesActiveStop', payload: '' })
+    })
   })
 
   describe('export and import', () => {
