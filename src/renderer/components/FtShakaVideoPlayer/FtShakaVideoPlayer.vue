@@ -204,7 +204,6 @@ import {
   showToast,
   writeFileWithPicker,
   throttle,
-  debounce,
   removeFromArrayIfExists,
   copyToClipboard,
 } from '../../helpers/utils.js'
@@ -1785,8 +1784,8 @@ function initSabrScheme(sabrData) {
   sabrStream = sabrRegulator.startSession(sabrData)
   sabrAbortController = new AbortController()
 
-  // Since there can be 2 requests at the same time (video + audio), we debounce the listener to only show the message once
-  sabrStream.onBackoffRequested(debounce(({ backoffMs }) => {
+  // Since there can be 2 requests at the same time (video + audio), we throttle the listener to only show the message once
+  sabrStream.onBackoffRequested(throttle(({ backoffMs }) => {
     // Every fresh session opens with a routine backoff, so during recovery
     // this fires over and over to count down something the viewer can do
     // nothing about, next to a message that actually explains the wait
