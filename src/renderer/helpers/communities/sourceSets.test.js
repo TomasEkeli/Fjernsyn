@@ -14,15 +14,14 @@ describe('readSets', () => {
     expect(readSets(sets)).toEqual(sets)
   })
 
-  it('leaves out a set whose id nedb could not store as a field name of the hidden lists', () => {
+  // Dropping it here would delete the reader's set at the next write
+  it('keeps a set whose id the settings store could not hold as a field name', () => {
     const sets = [
-      { id: 'a.b', name: 'Dot', sourceIds: [] },
+      { id: 'a.b', name: 'Dot', sourceIds: ['a'] },
       { id: '$x', name: 'Dollar', sourceIds: [] },
-      { id: 'shipped:video', name: 'Kept', sourceIds: [] },
-      { id: 'x$y', name: 'Kept too', sourceIds: [] },
     ]
 
-    expect(readSets(sets).map(set => set.id)).toEqual(['shipped:video', 'x$y'])
+    expect(readSets(sets)).toEqual(sets)
   })
 })
 
