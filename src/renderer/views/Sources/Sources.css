@@ -31,24 +31,24 @@
   margin-block-end: 16px;
 }
 
-/* The sets, above the followed sources */
-.sets {
+/* The collections, above the followed sources */
+.collections {
   margin-block-end: 16px;
 }
 
-.setList {
+.collectionList {
   list-style: none;
   margin-block: 0 12px;
   margin-inline: 0;
   padding: 0;
 }
 
-.set {
+.collection {
   border-block-start: 1px solid var(--scrollbar-color);
   padding-block: 8px;
 }
 
-.setHead {
+.collectionHead {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -56,25 +56,25 @@
   justify-content: space-between;
 }
 
-.setAbout {
+.collectionAbout {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-inline-size: 0;
 }
 
-.setName {
+.collectionName {
   font-weight: bold;
   overflow-wrap: anywhere;
 }
 
-.setMembers {
+.collectionMembers {
   color: var(--tertiary-text-color);
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
 
-.setActions {
+.collectionActions {
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -82,17 +82,17 @@
 }
 
 .renameInput,
-.newSetInput {
+.newCollectionInput {
   max-inline-size: 640px;
 }
 
 /* Why a name was refused, beside the field it was typed into */
-.setNotice {
+.collectionNotice {
   font-size: 0.85rem;
   margin-block: 0;
 }
 
-.setMembersEdit {
+.collectionMembersEdit {
   margin-block-start: 8px;
 }
 

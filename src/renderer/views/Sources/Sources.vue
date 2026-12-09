@@ -42,103 +42,103 @@
         />
       </div>
       <section
-        class="sets"
-        :aria-label="$t('Sources.Sets')"
+        class="collections"
+        :aria-label="$t('Sources.Collections')"
       >
         <h3>
-          {{ $t('Sources.Sets') }}
+          {{ $t('Sources.Collections') }}
         </h3>
         <ul
-          v-if="setRows.length > 0"
-          class="setList"
+          v-if="collectionRows.length > 0"
+          class="collectionList"
         >
           <li
-            v-for="set in setRows"
-            :key="set.id"
-            class="set"
+            v-for="collection in collectionRows"
+            :key="collection.id"
+            class="collection"
           >
-            <div class="setHead">
-              <div class="setAbout">
+            <div class="collectionHead">
+              <div class="collectionAbout">
                 <FtInput
-                  v-if="renaming?.id === set.id"
+                  v-if="renaming?.id === collection.id"
                   ref="renameInput"
                   class="renameInput"
-                  :placeholder="$t('Sources.Set Name Placeholder')"
+                  :placeholder="$t('Sources.Collection Name Placeholder')"
                   :action-button-label="$t('Sources.Rename')"
                   :force-action-button-icon-name="['fas', 'check']"
                   :value="renaming.name"
                   :show-label="false"
                   @input="renaming.name = $event"
-                  @click="renameSet(set.id, $event)"
+                  @click="renameCollection(collection.id, $event)"
                 />
                 <span
                   v-else
-                  class="setName"
-                >{{ set.name }}</span>
+                  class="collectionName"
+                >{{ collection.name }}</span>
                 <p
-                  class="setNotice"
+                  class="collectionNotice"
                   role="status"
                 >
-                  {{ setNotice.for === set.id ? setNotice.text : '' }}
+                  {{ collectionNotice.for === collection.id ? collectionNotice.text : '' }}
                 </p>
-                <span class="setMembers">{{ set.memberNames.length > 0 ? set.memberNames.join(', ') : $t('Sources.Set Empty') }}</span>
+                <span class="collectionMembers">{{ collection.memberNames.length > 0 ? collection.memberNames.join(', ') : $t('Sources.Collection Empty') }}</span>
               </div>
               <div
-                class="setActions"
+                class="collectionActions"
                 role="group"
-                :aria-label="set.name"
+                :aria-label="collection.name"
               >
                 <FtButton
-                  :ref="button => keepRenameButton(set.id, button)"
+                  :ref="button => keepRenameButton(collection.id, button)"
                   class="renameButton"
                   :label="$t('Sources.Rename')"
-                  :aria-expanded="renaming?.id === set.id"
+                  :aria-expanded="renaming?.id === collection.id"
                   :disabled="!ready"
-                  @click="toggleRename(set)"
+                  @click="toggleRename(collection)"
                 />
                 <FtButton
                   class="editButton"
                   :label="$t('Sources.Edit Members')"
-                  :aria-expanded="editing === set.id"
+                  :aria-expanded="editing === collection.id"
                   :disabled="!ready"
-                  @click="toggleEdit(set.id)"
+                  @click="toggleEdit(collection.id)"
                 />
                 <FtButton
                   class="deleteButton"
-                  :label="$t('Sources.Delete Set')"
+                  :label="$t('Sources.Delete Collection')"
                   :disabled="!ready"
-                  @click="deleteAsked = set"
+                  @click="deleteAsked = collection"
                 />
               </div>
             </div>
             <FtCheckboxList
-              v-if="editing === set.id"
-              class="setMembersEdit"
-              :title="$t('Sources.Set Members', { name: set.name })"
+              v-if="editing === collection.id"
+              class="collectionMembersEdit"
+              :title="$t('Sources.Collection Members', { name: collection.name })"
               :labels="sources.map(source => source.name)"
               :values="sources.map(source => source._id)"
-              :model-value="set.memberIds"
-              @update:model-value="setMembers(set.id, $event)"
+              :model-value="collection.memberIds"
+              @update:model-value="setCollectionMembers(collection.id, $event)"
             />
           </li>
         </ul>
-        <div class="newSet">
+        <div class="newCollection">
           <FtInput
-            class="newSetInput"
-            :placeholder="$t('Sources.Set Name Placeholder')"
-            :action-button-label="$t('Sources.New Set')"
+            class="newCollectionInput"
+            :placeholder="$t('Sources.Collection Name Placeholder')"
+            :action-button-label="$t('Sources.New Collection')"
             :force-action-button-icon-name="['fas', 'plus']"
-            :value="newSetName"
+            :value="newCollectionName"
             :disabled="!ready"
             :show-label="false"
-            @input="newSetName = $event"
-            @click="makeSet"
+            @input="newCollectionName = $event"
+            @click="makeCollection"
           />
           <p
-            class="setNotice"
+            class="collectionNotice"
             role="status"
           >
-            {{ setNotice.for === NEW_SET ? setNotice.text : '' }}
+            {{ collectionNotice.for === NEW_COLLECTION ? collectionNotice.text : '' }}
           </p>
         </div>
       </section>
@@ -193,8 +193,8 @@
     />
     <FtPrompt
       v-if="deleteAsked !== null"
-      :label="$t('Sources.Delete Set Prompt', { name: deleteAsked.name })"
-      :option-names="[$t('Sources.Delete Set'), $t('Cancel')]"
+      :label="$t('Sources.Delete Collection Prompt', { name: deleteAsked.name })"
+      :option-names="[$t('Sources.Delete Collection'), $t('Cancel')]"
       :option-values="['delete', 'cancel']"
       :is-first-option-destructive="true"
       @click="handleDeletePrompt"
@@ -216,10 +216,10 @@ import FtPrompt from '../../components/FtPrompt/FtPrompt.vue'
 import store from '../../store/index'
 
 import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
-import { setsChanged, setsHiddenChanged } from '../../helpers/communities/setsChanged'
+import { collectionsChanged, collectionsHiddenChanged } from '../../helpers/communities/collectionsChanged'
 import { sourceInstance, sourceKindLabel } from '../../helpers/communities/sourceLabels'
 import { sourcesByName } from '../../helpers/communities/sourceChips'
-import { ALL_STOP_ID, readSets, setsHiddenForMembers, sourceStops } from '../../helpers/communities/sourceSets'
+import { ALL_STOP_ID, readCollections, collectionsHiddenForMembers, sourceStops } from '../../helpers/communities/sourceCollections'
 import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileWithPicker } from '../../helpers/utils'
 
 /**
@@ -237,14 +237,14 @@ import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileW
  *
  * Each source opens its own page (`views/CommunitySource`).
  *
- * Above the list are the sets: named groups of the followed sources, which
- * the switcher on Communities reads as stops (`helpers/communities/sourceSets.js`).
- * A set is made by typing a name, renamed, given its members by ticking
- * sources, and deleted after a prompt. A source can be in several sets, and a
- * set can hold none. A blank name is refused. Unfollowing a source takes it
- * out of every set, in the store. Each set keeps its own pill states, so a
- * membership write cuts them to the members left, and deleting a set drops
- * its entry and puts Communities back on All sources if it was on that set.
+ * Above the list are the collections: named groups of the followed sources, which
+ * the switcher on Communities reads as stops (`helpers/communities/sourceCollections.js`).
+ * A collection is made by typing a name, renamed, given its members by ticking
+ * sources, and deleted after a prompt. A source can be in several collections, and a
+ * collection can hold none. A blank name is refused. Unfollowing a source takes it
+ * out of every collection, in the store. Each collection keeps its own pill states, so a
+ * membership write cuts them to the members left, and deleting a collection drops
+ * its entry and puts Communities back on All sources if it was on that collection.
  *
  * The followed sources export as an OPML file, and an OPML file imports,
  * following every source in it a kind recognises and is not followed
@@ -446,69 +446,69 @@ async function importSources() {
 }
 
 /**
- * The sets as the wall reads them
+ * The collections as the wall reads them
  *
- * @returns {import('../../helpers/communities/sourceSets').SourceSet[]}
+ * @returns {import('../../helpers/communities/sourceCollections').SourceCollection[]}
  */
-function storedSets() {
-  return readSets(store.getters.getCommunitiesSets)
+function storedCollections() {
+  return readCollections(store.getters.getCommunitiesCollections)
 }
 
 /**
- * Each set with the followed sources in it, by name. `sourceIds` is all it
+ * Each collection with the followed sources in it, by name. `sourceIds` is all it
  * lists, followed or not: a source not followed yet, from a restored backup,
- * stays in its set until the set is edited by hand.
+ * stays in its collection until the collection is edited by hand.
  */
-const setRows = computed(() => storedSets().map(set => ({
-  ...set,
-  memberIds: sources.value.filter(source => set.sourceIds.includes(source._id)).map(source => source._id),
-  memberNames: sources.value.filter(source => set.sourceIds.includes(source._id)).map(source => source.name),
+const collectionRows = computed(() => storedCollections().map(collection => ({
+  ...collection,
+  memberIds: sources.value.filter(source => collection.sourceIds.includes(source._id)).map(source => source._id),
+  memberNames: sources.value.filter(source => collection.sourceIds.includes(source._id)).map(source => source.name),
 })))
 
-/** What is in the new set's field */
-const newSetName = ref('')
+/** What is in the new collection's field */
+const newCollectionName = ref('')
 
-/** @type {import('vue').Ref<{ id: string, name: string } | null>} the set being renamed, and the name in its field */
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} the collection being renamed, and the name in its field */
 const renaming = ref(null)
 
-/** @type {import('vue').Ref<string | null>} the id of the set whose members are open for editing */
+/** @type {import('vue').Ref<string | null>} the id of the collection whose members are open for editing */
 const editing = ref(null)
 
-/** @type {import('vue').Ref<{ id: string, name: string } | null>} the set the prompt asks about */
+/** @type {import('vue').Ref<{ id: string, name: string } | null>} the collection the prompt asks about */
 const deleteAsked = ref(null)
 
 /**
- * Writes the sets, then the off lists cut to what they now hold when that
- * changes them, so that a source taken out of a set and put back comes back
+ * Writes the collections, then the off lists cut to what they now hold when that
+ * changes them, so that a source taken out of a collection and put back comes back
  * with its pill on
  *
- * @param {import('../../helpers/communities/sourceSets').SourceSet[]} next
- * @returns {Promise<boolean>} whether the sets were written
+ * @param {import('../../helpers/communities/sourceCollections').SourceCollection[]} next
+ * @returns {Promise<boolean>} whether the collections were written
  */
-async function writeSets(next) {
+async function writeCollections(next) {
   try {
-    if (setsChanged(store.getters.getCommunitiesSets, next)) {
-      await store.dispatch('updateCommunitiesSets', next)
+    if (collectionsChanged(store.getters.getCommunitiesCollections, next)) {
+      await store.dispatch('updateCommunitiesCollections', next)
     }
 
-    const hidden = setsHiddenForMembers(store.getters.getCommunitiesSetsHidden, next)
+    const hidden = collectionsHiddenForMembers(store.getters.getCommunitiesCollectionsHidden, next)
 
-    if (setsHiddenChanged(store.getters.getCommunitiesSetsHidden, hidden)) {
-      await store.dispatch('updateCommunitiesSetsHidden', hidden)
+    if (collectionsHiddenChanged(store.getters.getCommunitiesCollectionsHidden, hidden)) {
+      await store.dispatch('updateCommunitiesCollectionsHidden', hidden)
     }
 
     return true
   } catch (error) {
-    console.error('Sources: could not write the sets', error)
-    showToast(t('Sources.Sets Failed'))
+    console.error('Sources: could not write the collections', error)
+    showToast(t('Sources.Collections Failed'))
     return false
   }
 }
 
-/** The field a set is renamed in: one at a time, but a list as it is in a loop */
+/** The field a collection is renamed in: one at a time, but a list as it is in a loop */
 const renameInputs = useTemplateRef('renameInput')
 
-/** @type {Map<string, any>} the Rename button of each set, to give focus back to */
+/** @type {Map<string, any>} the Rename button of each collection, to give focus back to */
 const renameButtons = new Map()
 
 /**
@@ -523,8 +523,8 @@ function keepRenameButton(id, button) {
   }
 }
 
-/** What stands for the new set's field, where a set's id stands for its rename field */
-const NEW_SET = ''
+/** What stands for the new collection's field, where a collection's id stands for its rename field */
+const NEW_COLLECTION = ''
 
 /**
  * What is said beside the field being typed into: the notice sits where the
@@ -533,47 +533,47 @@ const NEW_SET = ''
  *
  * @type {import('vue').Ref<{ for: string | null, text: string }>}
  */
-const setNotice = ref({ for: null, text: '' })
+const collectionNotice = ref({ for: null, text: '' })
 
 /**
  * A blank name is refused, and quietly otherwise, which looks like a broken
  * button
  *
- * @param {string} field NEW_SET, or the id of the set being renamed
+ * @param {string} field NEW_COLLECTION, or the id of the collection being renamed
  */
 function refuseBlankName(field) {
-  setNotice.value = { for: field, text: t('Sources.Set Name Blank') }
+  collectionNotice.value = { for: field, text: t('Sources.Collection Name Blank') }
 }
 
-async function makeSet() {
-  const name = newSetName.value.trim()
+async function makeCollection() {
+  const name = newCollectionName.value.trim()
 
   if (!ready.value) { return }
 
   if (name === '') {
-    refuseBlankName(NEW_SET)
+    refuseBlankName(NEW_COLLECTION)
     return
   }
 
-  setNotice.value = { for: null, text: '' }
+  collectionNotice.value = { for: null, text: '' }
 
-  if (await writeSets([...storedSets(), { id: crypto.randomUUID(), name, sourceIds: [] }])) {
-    newSetName.value = ''
+  if (await writeCollections([...storedCollections(), { id: crypto.randomUUID(), name, sourceIds: [] }])) {
+    newCollectionName.value = ''
   }
 }
 
 /**
- * @param {{ id: string, name: string }} set
+ * @param {{ id: string, name: string }} collection
  */
-async function toggleRename(set) {
-  setNotice.value = { for: null, text: '' }
+async function toggleRename(collection) {
+  collectionNotice.value = { for: null, text: '' }
 
-  if (renaming.value?.id === set.id) {
+  if (renaming.value?.id === collection.id) {
     renaming.value = null
     return
   }
 
-  renaming.value = { id: set.id, name: set.name }
+  renaming.value = { id: collection.id, name: collection.name }
 
   // The field is placed before the buttons, so a keyboard user would otherwise
   // have to go back to it
@@ -592,7 +592,7 @@ function toggleEdit(id) {
  * @param {string} id
  * @param {string} text what is in the field
  */
-async function renameSet(id, text) {
+async function renameCollection(id, text) {
   const name = text.trim()
 
   if (name === '') {
@@ -600,9 +600,9 @@ async function renameSet(id, text) {
     return
   }
 
-  setNotice.value = { for: null, text: '' }
+  collectionNotice.value = { for: null, text: '' }
 
-  if (await writeSets(storedSets().map(set => set.id === id ? { ...set, name } : set))) {
+  if (await writeCollections(storedCollections().map(collection => collection.id === id ? { ...collection, name } : collection))) {
     renaming.value = null
 
     // The field the focus was in is gone, and it would drop to the page
@@ -613,14 +613,14 @@ async function renameSet(id, text) {
 
 /**
  * @param {string} id
- * @param {string[]} memberIds the followed sources the set now holds
+ * @param {string[]} memberIds the followed sources the collection now holds
  */
-async function setMembers(id, memberIds) {
+async function setCollectionMembers(id, memberIds) {
   const followed = new Set(sources.value.map(source => source._id))
 
-  await writeSets(storedSets().map(set => set.id === id
-    ? { ...set, sourceIds: [...memberIds, ...set.sourceIds.filter(sourceId => !followed.has(sourceId))] }
-    : set
+  await writeCollections(storedCollections().map(collection => collection.id === id
+    ? { ...collection, sourceIds: [...memberIds, ...collection.sourceIds.filter(sourceId => !followed.has(sourceId))] }
+    : collection
   ))
 }
 
@@ -633,11 +633,11 @@ async function handleDeletePrompt(answer) {
 
   if (answer !== 'delete' || asked === null) { return }
 
-  const stored = storedSets()
-  const stop = sourceStops([], stored).find(candidate => candidate.setId === asked.id)
+  const stored = storedCollections()
+  const stop = sourceStops([], stored).find(candidate => candidate.collectionId === asked.id)
   const wasActive = stop !== undefined && stop._id === store.getters.getCommunitiesActiveStop
 
-  if (!await writeSets(stored.filter(set => set.id !== asked.id))) { return }
+  if (!await writeCollections(stored.filter(collection => collection.id !== asked.id))) { return }
 
   if (editing.value === asked.id) { editing.value = null }
   if (renaming.value?.id === asked.id) { renaming.value = null }
@@ -646,7 +646,7 @@ async function handleDeletePrompt(answer) {
     try {
       await store.dispatch('updateCommunitiesActiveStop', ALL_STOP_ID)
     } catch (error) {
-      console.error('Sources: could not leave the deleted set\'s stop', error)
+      console.error('Sources: could not leave the deleted collection\'s stop', error)
     }
   }
 }

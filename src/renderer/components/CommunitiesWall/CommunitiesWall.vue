@@ -9,7 +9,7 @@
         v-if="sourceId === null"
         class="stopColumn"
       >
-        <CommunitiesSetSwitcher />
+        <CommunitiesCollectionSwitcher />
         <div
           v-if="chipsShown"
           class="chipRow"
@@ -124,10 +124,10 @@
       v-if="!ready || loading"
     />
     <p
-      v-else-if="setEmpty"
+      v-else-if="collectionEmpty"
       class="message"
     >
-      {{ $t('Communities.Set Empty') }}
+      {{ $t('Communities.Collection Empty') }}
     </p>
     <p
       v-else-if="noSourceShown"
@@ -180,7 +180,7 @@ import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 
 import AiChip from '../AiChip/AiChip.vue'
-import CommunitiesSetSwitcher from '../CommunitiesSetSwitcher/CommunitiesSetSwitcher.vue'
+import CommunitiesCollectionSwitcher from '../CommunitiesCollectionSwitcher/CommunitiesCollectionSwitcher.vue'
 import WallZoomChip from '../WallZoomChip/WallZoomChip.vue'
 import CommunitiesVoteBadge from '../CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import FtAutoLoadNextPageWrapper from '../FtAutoLoadNextPageWrapper.vue'
@@ -200,7 +200,7 @@ import { HACKERTUBE_SOURCE_ID } from '../../helpers/communities/hackertube'
 import { shippedHackerTubeTaxonomy } from '../../helpers/communities/hackertubeBundle'
 import { communitySortOf, wallVideos } from '../../helpers/communities/shares'
 import { shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
-import { activeStop, hiddenForStop, hiddenWithStop, sourceStops, stopSources } from '../../helpers/communities/sourceSets'
+import { activeStop, hiddenForStop, hiddenWithStop, sourceStops, stopSources } from '../../helpers/communities/sourceCollections'
 import { neighbourProfile, zapStepForKey } from '../../helpers/profileZapping'
 import { aiIsShown, withAiPreference } from '../../helpers/aiShown'
 import { setWatchedShown, watchedIsShown, withWatchedPreference } from '../../helpers/watchedShown'
@@ -234,12 +234,12 @@ import { KeyboardShortcuts } from '../../../constants'
  *
  * The control row is the subscriptions page's and Explore's. On Communities
  * it starts with the switcher, which picks the stop the wall is on: All
- * sources, a set, or a source in no set (helpers/communities/sourceSets.js).
+ * sources, a collection, or a source in no collection (helpers/communities/sourceCollections.js).
  * Under it is a chip per source under the stop, saying whose videos are on
  * the wall (helpers/communities/sourceChips.js). Under All sources the chips
  * are every followed source's, and are kept in `communitiesSourcesHidden`;
- * under a set they are its members', each set keeping its own in
- * `communitiesSetsHidden`, so that a source off in one set is on in another;
+ * under a collection they are its members', each collection keeping its own in
+ * `communitiesCollectionsHidden`, so that a source off in one collection is on in another;
  * under a single source there are none. A source's page has no switcher and
  * no chips, as it is one source's wall. Then the refresh widget, which says
  * how fresh the wall is, or what is being done to it, the refresh or the
@@ -309,13 +309,13 @@ const bundleFailed = computed(() => {
 })
 
 /**
- * The stop Communities is on: All sources, a set, or one source in no set.
+ * The stop Communities is on: All sources, a collection, or one source in no collection.
  * The switcher shows and changes it; the wall follows it.
  *
- * @type {import('vue').ComputedRef<import('../../helpers/communities/sourceSets').Stop>}
+ * @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop>}
  */
 const stop = computed(() => {
-  return activeStop(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesSets), store.getters.getCommunitiesActiveStop)
+  return activeStop(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections), store.getters.getCommunitiesActiveStop)
 })
 
 /**
@@ -323,7 +323,7 @@ const stop = computed(() => {
  *
  * @type {import('vue').ComputedRef<import('../../helpers/communities/shares').Source[]>}
  */
-const stopMembers = computed(() => stopSources(stop.value, store.getters.getCommunitySources, store.getters.getCommunitiesSets))
+const stopMembers = computed(() => stopSources(stop.value, store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
 
 /**
  * The chips: one per source under the stop, by name
@@ -354,29 +354,29 @@ const shownSources = computed(() => {
     return new Set([props.sourceId])
   }
 
-  const hidden = hiddenForStop(stop.value, store.getters.getCommunitiesSourcesHidden, store.getters.getCommunitiesSetsHidden)
+  const hidden = hiddenForStop(stop.value, store.getters.getCommunitiesSourcesHidden, store.getters.getCommunitiesCollectionsHidden)
 
   return shownSourceIds(stopMembers.value, hidden)
 })
 
 /**
- * Turns a chip on or off in the list of the stop it is under: a set's own
- * for a set, the All stop's for All sources
+ * Turns a chip on or off in the list of the stop it is under: a collection's own
+ * for a collection, the All stop's for All sources
  *
  * @param {string} sourceId
  */
 function toggleSource(sourceId) {
-  const { sourcesHidden, setsHidden } = hiddenWithStop(
+  const { sourcesHidden, collectionsHidden } = hiddenWithStop(
     stop.value,
     store.getters.getCommunitiesSourcesHidden,
-    store.getters.getCommunitiesSetsHidden,
+    store.getters.getCommunitiesCollectionsHidden,
     sourceId,
     !shownSources.value.has(sourceId),
   )
 
   let kept
-  if (stop.value.kind === 'set') {
-    kept = store.dispatch('updateCommunitiesSetsHidden', setsHidden)
+  if (stop.value.kind === 'collection') {
+    kept = store.dispatch('updateCommunitiesCollectionsHidden', collectionsHidden)
   } else if (stop.value.kind === 'all') {
     kept = store.dispatch('updateCommunitiesSourcesHidden', sourcesHidden)
   } else {
@@ -399,13 +399,13 @@ const noSourceShown = computed(() => {
 })
 
 /**
- * Whether the stop is a set none of whose sources is followed any more, which
+ * Whether the stop is a collection none of whose sources is followed any more, which
  * has no chip to switch on, so that "no source is shown" would send the
  * reader looking for one
  *
  * @type {import('vue').ComputedRef<boolean>}
  */
-const setEmpty = computed(() => props.sourceId === null && stop.value.kind === 'set' && stopMembers.value.length === 0)
+const collectionEmpty = computed(() => props.sourceId === null && stop.value.kind === 'collection' && stopMembers.value.length === 0)
 
 /**
  * The wall's order, kept as a setting, so that it is the same on Communities
@@ -689,7 +689,7 @@ function zapStop(event, step) {
 
   if (event.repeat) { return }
 
-  const next = neighbourProfile(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesSets), stop.value._id, step)
+  const next = neighbourProfile(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections), stop.value._id, step)
   if (next) {
     store.dispatch('updateCommunitiesActiveStop', next._id).catch((error) => {
       console.error('Communities: could not keep the stop', error)

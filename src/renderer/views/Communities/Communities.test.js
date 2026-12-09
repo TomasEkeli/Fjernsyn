@@ -10,7 +10,7 @@ import FtRefreshWidget from '../../components/FtRefreshWidget/FtRefreshWidget.vu
 import FtToggleChip from '../../components/FtToggleChip/FtToggleChip.vue'
 import Communities from './Communities.vue'
 import CommunitiesWall from '../../components/CommunitiesWall/CommunitiesWall.vue'
-import CommunitiesSetSwitcher from '../../components/CommunitiesSetSwitcher/CommunitiesSetSwitcher.vue'
+import CommunitiesCollectionSwitcher from '../../components/CommunitiesCollectionSwitcher/CommunitiesCollectionSwitcher.vue'
 import CommunitiesVoteBadge from '../../components/CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import { ThumbnailBadgeProbe } from '../../testing/thumbnailBadgeProbe'
 
@@ -31,9 +31,9 @@ vi.mock('../../store/index', async () => {
         getCommunitiesLastRefreshAt: null,
         getCommunitiesRefreshFailures: [],
         getCommunitiesSourcesHidden: [],
-        getCommunitiesSets: [],
+        getCommunitiesCollections: [],
         getCommunitiesActiveStop: '',
-        getCommunitiesSetsHidden: {},
+        getCommunitiesCollectionsHidden: {},
         getCommunitiesSort: 'votes',
         getCommunitiesSortDescending: true,
         isAnyPromptOpen: false,
@@ -116,9 +116,9 @@ describe('Communities', () => {
     store.setGetter('getCommunitiesLastRefreshAt', null)
     store.setGetter('getCommunitiesRefreshFailures', [])
     store.setGetter('getCommunitiesSourcesHidden', [])
-    store.setGetter('getCommunitiesSets', [])
+    store.setGetter('getCommunitiesCollections', [])
     store.setGetter('getCommunitiesActiveStop', '')
-    store.setGetter('getCommunitiesSetsHidden', {})
+    store.setGetter('getCommunitiesCollectionsHidden', {})
     store.setGetter('getCommunitiesSort', 'votes')
     store.setGetter('getCommunitiesSortDescending', true)
     store.setGetter('getHideWatchedSubs', false)
@@ -513,30 +513,30 @@ describe('Communities', () => {
       /**
        * @param {object} [options]
        * @param {object[]} [options.sources]
-       * @param {object[]} [options.sets]
+       * @param {object[]} [options.collections]
        * @param {string} [options.activeStop]
        * @param {Element} [options.attachTo]
        */
-      function mountOnStop({ sources = [ALPHA, BETA], sets = [], activeStop = '', attachTo } = {}) {
+      function mountOnStop({ sources = [ALPHA, BETA], collections = [], activeStop = '', attachTo } = {}) {
         store.setGetter('getCommunitySources', sources)
-        store.setGetter('getCommunitiesSets', sets)
+        store.setGetter('getCommunitiesCollections', collections)
         store.setGetter('getCommunitiesActiveStop', activeStop)
         return mountCommunities({ attachTo })
       }
 
-      // The ring: All sources, the set Music, and Beta, the source in no set
+      // The ring: All sources, the collection Music, and Beta, the source in no collection
       const MUSIC = [{ id: 's1', name: 'Music', sourceIds: ['a'] }]
 
       it('shows the switcher on Communities and the stop it is on', async () => {
-        const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'set:s1' })
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'collection:s1' })
         await flushPromises()
 
-        expect(wrapper.findComponent(CommunitiesSetSwitcher).exists()).toBe(true)
+        expect(wrapper.findComponent(CommunitiesCollectionSwitcher).exists()).toBe(true)
         expect(wrapper.find('.activeStopName').text()).toBe('Music')
       })
 
-      it('shows only the active set\'s sources as pills', async () => {
-        const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'set:s1' })
+      it('shows only the active collection\'s sources as pills', async () => {
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a'] }], activeStop: 'collection:s1' })
         await flushPromises()
 
         expect(sourceChips(wrapper).map(chip => chip.props('label'))).toEqual(['Alpha'])
@@ -549,14 +549,14 @@ describe('Communities', () => {
         expect(sourceChips(wrapper)).toHaveLength(0)
       })
 
-      it('writes a pill under a set to that set\'s own hidden list', async () => {
-        const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['a', 'b'] }], activeStop: 'set:s1' })
+      it('writes a pill under a collection to that collection\'s own hidden list', async () => {
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['a', 'b'] }], activeStop: 'collection:s1' })
         await flushPromises()
 
         sourceChips(wrapper)[0].vm.$emit('toggle')
         await flushPromises()
 
-        expect(store.dispatched).toContainEqual({ type: 'updateCommunitiesSetsHidden', payload: { s1: ['a'] } })
+        expect(store.dispatched).toContainEqual({ type: 'updateCommunitiesCollectionsHidden', payload: { s1: ['a'] } })
         expect(store.dispatched.some(call => call.type === 'updateCommunitiesSourcesHidden')).toBe(false)
       })
 
@@ -568,7 +568,7 @@ describe('Communities', () => {
       })
 
       it('opens the list of stops from its button, naming every stop in ring order', async () => {
-        const wrapper = mountOnStop({ sets: MUSIC, attachTo: document.body })
+        const wrapper = mountOnStop({ collections: MUSIC, attachTo: document.body })
         await flushPromises()
 
         expect(wrapper.find('.stopList').isVisible()).toBe(false)
@@ -581,19 +581,19 @@ describe('Communities', () => {
       })
 
       it('goes to the stop picked from the list, and closes the list', async () => {
-        const wrapper = mountOnStop({ sets: MUSIC, attachTo: document.body })
+        const wrapper = mountOnStop({ collections: MUSIC, attachTo: document.body })
         await flushPromises()
         store.dispatched.length = 0
         await wrapper.find('.stopButton').trigger('click')
 
         await wrapper.findAll('.stop')[1].trigger('click')
 
-        expect(store.dispatched).toEqual([{ type: 'updateCommunitiesActiveStop', payload: 'set:s1' }])
+        expect(store.dispatched).toEqual([{ type: 'updateCommunitiesActiveStop', payload: 'collection:s1' }])
         expect(wrapper.find('.stopList').isVisible()).toBe(false)
       })
 
       it('closes the list on Escape', async () => {
-        const wrapper = mountOnStop({ sets: MUSIC, attachTo: document.body })
+        const wrapper = mountOnStop({ collections: MUSIC, attachTo: document.body })
         await flushPromises()
         await wrapper.find('.stopButton').trigger('click')
         await flushPromises()
@@ -606,7 +606,7 @@ describe('Communities', () => {
       })
 
       it('zaps to the stop before and the stop after, wrapping around at the ends', async () => {
-        const wrapper = mountOnStop({ sets: MUSIC })
+        const wrapper = mountOnStop({ collections: MUSIC })
         await flushPromises()
         store.dispatched.length = 0
 
@@ -622,13 +622,13 @@ describe('Communities', () => {
 
         expect(store.dispatched).toEqual([
           { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
-          { type: 'updateCommunitiesActiveStop', payload: 'set:s1' },
+          { type: 'updateCommunitiesActiveStop', payload: 'collection:s1' },
           { type: 'updateCommunitiesActiveStop', payload: '' },
         ])
       })
 
       it('zaps to the next stop on ctrl+right and the previous on ctrl+left', async () => {
-        mountOnStop({ sets: MUSIC })
+        mountOnStop({ collections: MUSIC })
         await flushPromises()
         store.dispatched.length = 0
 
@@ -638,13 +638,13 @@ describe('Communities', () => {
         await flushPromises()
 
         expect(store.dispatched).toEqual([
-          { type: 'updateCommunitiesActiveStop', payload: 'set:s1' },
+          { type: 'updateCommunitiesActiveStop', payload: 'collection:s1' },
           { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
         ])
       })
 
       it('does not zap on a key held down, while typing, or without ctrl', async () => {
-        mountOnStop({ sets: MUSIC })
+        mountOnStop({ collections: MUSIC })
         await flushPromises()
         store.dispatched.length = 0
 
@@ -666,7 +666,7 @@ describe('Communities', () => {
       })
 
       it('does not zap while a select has focus, nor while a prompt is open, and leaves the key to them', async () => {
-        mountOnStop({ sets: MUSIC })
+        mountOnStop({ collections: MUSIC })
         await flushPromises()
         store.dispatched.length = 0
 
@@ -688,7 +688,7 @@ describe('Communities', () => {
 
       it('does not zap on a source\'s own page', async () => {
         store.setGetter('getCommunitySources', [ALPHA, BETA])
-        store.setGetter('getCommunitiesSets', MUSIC)
+        store.setGetter('getCommunitiesCollections', MUSIC)
         mountWithApp(CommunitiesWall, { store, props: { sourceId: 'a', title: 'Alpha' }, stubs: { FtElementList: true, FtAutoLoadNextPageWrapper: false } })
         await flushPromises()
         store.dispatched.length = 0
@@ -699,11 +699,11 @@ describe('Communities', () => {
         expect(store.dispatched.some(call => call.type === 'updateCommunitiesActiveStop')).toBe(false)
       })
 
-      it('says no source is shown on a set whose members were all unfollowed, rather than nothing shared', async () => {
-        const wrapper = mountOnStop({ sets: [{ id: 's1', name: 'Music', sourceIds: ['gone'] }], activeStop: 'set:s1' })
+      it('says no source is shown on a collection whose members were all unfollowed, rather than nothing shared', async () => {
+        const wrapper = mountOnStop({ collections: [{ id: 's1', name: 'Music', sourceIds: ['gone'] }], activeStop: 'collection:s1' })
         await flushPromises()
 
-        expect(wrapper.find('.message').text()).toBe('This set has no followed source. Edit it on the Sources page.')
+        expect(wrapper.find('.message').text()).toBe('This collection has no followed source. Edit it on the Sources page.')
       })
     })
 

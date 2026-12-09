@@ -339,9 +339,9 @@ Communities:
   Sources Shown: Sources shown
   # Instead of the wall, when every source's chip is off
   No Sources Shown: No source is shown. Switch one on above.
-  # Instead of the wall, when the stop is a set and none of its sources is
+  # Instead of the wall, when the stop is a collection and none of its sources is
   # followed any more, so that there is no chip to switch on
-  Set Empty: This set has no followed source. Edit it on the Sources page.
+  Collection Empty: This collection has no followed source. Edit it on the Sources page.
   # The name of the first stop of the switcher above the chips, and of its
   # list, the one that shows every followed source
   All Sources: All sources
@@ -389,10 +389,10 @@ Communities:
     # On a source's page: the link to the post or comment that shared the
     # video, which opens in the browser
     Discussion: Open the discussion
-  # The names of the sets Fjernsyn ships for the sources it follows by itself.
-  # The reader can rename them afterwards, and a set keeps the name it was
+  # The names of the collections Fjernsyn ships for the sources it follows by itself.
+  # The reader can rename them afterwards, and a collection keeps the name it was
   # made with
-  Shipped Sets:
+  Shipped Collections:
     Video: Video
     Music: Music
     Documentaries: Documentaries
@@ -432,30 +432,30 @@ Sources:
   # Sources page, named as the top bar names it
   Not Followed: 'This source is not followed. {sources} lists those that are.'
   Read Failed: The followed sources could not be read.
-  # The heading of the sets, above the followed sources
-  Sets: Sets
-  # The button, and its tooltip, that makes a set of the name typed beside it
-  # (the field's placeholder is Set Name Placeholder)
-  New Set: New set
-  # In the field that names a set, when making one or renaming one
-  Set Name Placeholder: Name of the set
-  # Beside the field that names a set, when it is made or renamed with a blank name
-  Set Name Blank: A set needs a name.
-  # The button on a set that lets its name be typed over, and its tooltip
+  # The heading of the collections, above the followed sources
+  Collections: Collections
+  # The button, and its tooltip, that makes a collection of the name typed beside it
+  # (the field's placeholder is Collection Name Placeholder)
+  New Collection: New collection
+  # In the field that names a collection, when making one or renaming one
+  Collection Name Placeholder: Name of the collection
+  # Beside the field that names a collection, when it is made or renamed with a blank name
+  Collection Name Blank: A collection needs a name.
+  # The button on a collection that lets its name be typed over, and its tooltip
   Rename: Rename
-  # The button on a set that opens the list of sources to tick for it
+  # The button on a collection that opens the list of sources to tick for it
   Edit Members: Edit sources
-  # The button on a set that deletes it
-  Delete Set: Delete
-  # The question before a set is deleted. {name} is the set's name
-  Delete Set Prompt: 'Delete {name}?'
-  # The title of the list of sources to tick for a set. {name} is the set's name
-  Set Members: 'Sources in {name}'
-  # Under a set's name, when none of its sources is followed: the set is new,
+  # The button on a collection that deletes it
+  Delete Collection: Delete
+  # The question before a collection is deleted. {name} is the collection's name
+  Delete Collection Prompt: 'Delete {name}?'
+  # The title of the list of sources to tick for a collection. {name} is the collection's name
+  Collection Members: 'Sources in {name}'
+  # Under a collection's name, when none of its sources is followed: the collection is new,
   # or the sources it had have been unfollowed
-  Set Empty: No followed source is in this set.
-  # A toast, when the sets could not be saved
-  Sets Failed: Could not save the sets
+  Collection Empty: No followed source is in this collection.
+  # A toast, when the collections could not be saved
+  Collections Failed: Could not save the collections
   # The buttons that write the followed sources to an OPML file, and follow
   # the sources an OPML file lists
   Export: Export
@@ -2113,8 +2113,8 @@ KeyboardShortcutPrompt:
   Next Profile: Switch to the next profile (on the Subscriptions page)
   Previous Profile: Switch to the previous profile (on the Subscriptions page)
   # The same keys as the two above: they step profiles on the Subscriptions page, stops on Communities and sources on a source's own page
-  Next Stop: Show the next set of sources (on the Communities page) or the next source (on a source's page)
-  Previous Stop: Show the previous set of sources (on the Communities page) or the previous source (on a source's page)
+  Next Stop: Show the next collection of sources (on the Communities page) or the next source (on a source's page)
+  Previous Stop: Show the previous collection of sources (on the Communities page) or the previous source (on a source's page)
   Captions: Toggle captions ON/OFF
   Stats: Show video statistics
   Fullscreen: Toggle fullscreen

@@ -9,10 +9,10 @@ import { trySource } from '../../helpers/communities/follow'
 import { createHostMemory, createPeerTubeLinkResolver, knownPeerTubeVideos } from '../../helpers/communities/peertubeLinks'
 import { keepSourceFetch, lastAttemptOf, lastRefreshOf, refreshCommunitySources, refreshIsDue } from '../../helpers/communities/refresh'
 import { sharesToPut } from '../../helpers/communities/shares'
-import { setsChanged, setsHiddenChanged } from '../../helpers/communities/setsChanged'
+import { collectionsChanged, collectionsHiddenChanged } from '../../helpers/communities/collectionsChanged'
 import { hiddenSourcesWith } from '../../helpers/communities/sourceChips'
-import { shippedSetsToApply, withShippedSetsApplied } from '../../helpers/communities/shippedSets'
-import { readSets, setsHiddenForMembers, setsWithout } from '../../helpers/communities/sourceSets'
+import { shippedCollectionsToApply, withShippedCollectionsApplied } from '../../helpers/communities/shippedCollections'
+import { readCollections, collectionsHiddenForMembers, collectionsWithout } from '../../helpers/communities/sourceCollections'
 import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '../../helpers/communities/starterSet'
 
 /**
@@ -41,13 +41,13 @@ import { starterSources, starterSourcesOffered, starterSourcesToFollow } from '.
  * the first visit to the Sources page, follows the starter set, each
  * starter once per installation (`applyCommunitiesStarterSet`), listed as
  * offered in the `communitiesStarterSourcesOffered` setting. The first open
- * also makes the shipped sets for them (`applyShippedSets`). Only a wall's
+ * also makes the shipped collections for them (`applyShippedCollections`). Only a wall's
  * open loads HackerTube's bundle.
  *
  * A source is followed by a URL pasted on the Sources page, once asking it
  * has shown it can be (`helpers/communities/follow.js`), and unfollowed
  * there, which removes its record, its shares and its own data, and takes it
- * out of every set; the videos' details stay, as they belong to the video.
+ * out of every collection; the videos' details stay, as they belong to the video.
  */
 
 /** @import { Share, Source } from '../../helpers/communities/shares' */
@@ -302,8 +302,8 @@ const actions = {
    * on its way put back meanwhile; and put back as it was if main could not
    * remove it.
    *
-   * Once it is gone it leaves every set, and every set's off list
-   * (helpers/communities/sourceSets.js); a set it leaves empty stays. As with
+   * Once it is gone it leaves every collection, and every collection's off list
+   * (helpers/communities/sourceCollections.js); a collection it leaves empty stays. As with
    * the chip a follow turns on, a setting that cannot be written leaves the
    * source unfollowed.
    *
@@ -328,23 +328,23 @@ const actions = {
 
     commit('removeCommunitySource', sourceId)
 
-    const sets = setsWithout(rootGetters.getCommunitiesSets, sourceId)
+    const collections = collectionsWithout(rootGetters.getCommunitiesCollections, sourceId)
 
-    if (setsChanged(rootGetters.getCommunitiesSets, sets)) {
+    if (collectionsChanged(rootGetters.getCommunitiesCollections, collections)) {
       try {
-        await dispatch('updateCommunitiesSets', sets)
+        await dispatch('updateCommunitiesCollections', collections)
       } catch (error) {
-        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its sets`, error)
+        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its collections`, error)
       }
     }
 
-    const setsHidden = setsHiddenForMembers(rootGetters.getCommunitiesSetsHidden, sets)
+    const collectionsHidden = collectionsHiddenForMembers(rootGetters.getCommunitiesCollectionsHidden, collections)
 
-    if (setsHiddenChanged(rootGetters.getCommunitiesSetsHidden, setsHidden)) {
+    if (collectionsHiddenChanged(rootGetters.getCommunitiesCollectionsHidden, collectionsHidden)) {
       try {
-        await dispatch('updateCommunitiesSetsHidden', setsHidden)
+        await dispatch('updateCommunitiesCollectionsHidden', collectionsHidden)
       } catch (error) {
-        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its sets' off lists`, error)
+        console.error(`Communities: unfollowed ${sourceId}, but could not take it out of its collections' off lists`, error)
       }
     }
   },
@@ -521,7 +521,7 @@ async function openCommunitiesOnce(context) {
     commit('setCommunitiesLoadFailed', false)
 
     await dispatch('applyCommunitiesStarterSet')
-    await applyShippedSets(context)
+    await applyShippedCollections(context)
 
     // Not followed, as after an unfollow: nothing of its to load
     const source = state.communitySources[HACKERTUBE_SOURCE_ID]
@@ -600,72 +600,72 @@ async function applyStarterSetOnce({ state, rootGetters, dispatch }) {
 }
 
 /**
- * The names of the shipped sets, by id, in the language of the moment. Each
+ * The names of the shipped collections, by id, in the language of the moment. Each
  * message key is written out here because the lint rule does not allow one
- * built at run time. A shipped set with no name here is skipped, and the
+ * built at run time. A shipped collection with no name here is skipped, and the
  * others are still made; a test holds the map complete.
  */
-export const SHIPPED_SET_NAMES = Object.freeze({
-  'shipped:video': () => i18n.global.t('Communities.Shipped Sets.Video'),
-  'shipped:music': () => i18n.global.t('Communities.Shipped Sets.Music'),
-  'shipped:documentaries': () => i18n.global.t('Communities.Shipped Sets.Documentaries'),
-  'shipped:tech': () => i18n.global.t('Communities.Shipped Sets.Tech'),
+export const SHIPPED_COLLECTION_NAMES = Object.freeze({
+  'shipped:video': () => i18n.global.t('Communities.Shipped Collections.Video'),
+  'shipped:music': () => i18n.global.t('Communities.Shipped Collections.Music'),
+  'shipped:documentaries': () => i18n.global.t('Communities.Shipped Collections.Documentaries'),
+  'shipped:tech': () => i18n.global.t('Communities.Shipped Collections.Tech'),
 })
 
 /**
- * Makes the shipped sets not made yet (`helpers/communities/shippedSets.js`),
- * after the sets already there, and lists them as made. A set is stored with a
- * plain name, in the language it is made in, like any set the reader makes. A
- * set already stored under a shipped id is the reader's and is kept as it is.
+ * Makes the shipped collections not made yet (`helpers/communities/shippedCollections.js`),
+ * after the collections already there, and lists them as made. A collection is stored with a
+ * plain name, in the language it is made in, like any collection the reader makes. A
+ * collection already stored under a shipped id is the reader's and is kept as it is.
  * The first time, with no stop ever chosen, the wall moves to the first of them
  * that has a followed source in it, Video if it has one. A write
  * that fails is logged and leaves Communities open: nothing is listed as made
- * until the sets are written, so the next open tries again. A set with no name
- * (`SHIPPED_SET_NAMES`) is skipped alone, and not listed as made.
+ * until the collections are written, so the next open tries again. A collection with no name
+ * (`SHIPPED_COLLECTION_NAMES`) is skipped alone, and not listed as made.
  *
  * @param {any} context
  */
-async function applyShippedSets({ state, rootGetters, dispatch }) {
-  const toApply = shippedSetsToApply(rootGetters.getCommunitiesShippedSetsApplied)
+async function applyShippedCollections({ state, rootGetters, dispatch }) {
+  const toApply = shippedCollectionsToApply(rootGetters.getCommunitiesShippedCollectionsApplied)
   if (toApply.length === 0) { return }
 
-  const sets = readSets(rootGetters.getCommunitiesSets)
-  const stored = new Set(sets.map(set => set.id))
+  const collections = readCollections(rootGetters.getCommunitiesCollections)
+  const stored = new Set(collections.map(collection => collection.id))
 
-  const unnamed = toApply.filter(set => !Object.hasOwn(SHIPPED_SET_NAMES, set.id)).map(set => set.id)
+  const unnamed = toApply.filter(collection => !Object.hasOwn(SHIPPED_COLLECTION_NAMES, collection.id)).map(collection => collection.id)
 
   if (unnamed.length > 0) {
-    console.error(`Communities: no name for the shipped sets ${unnamed.join(', ')}, so they are not made`)
+    console.error(`Communities: no name for the shipped collections ${unnamed.join(', ')}, so they are not made`)
   }
 
   let made
 
   try {
     made = toApply
-      .filter(set => !stored.has(set.id) && !unnamed.includes(set.id))
-      .map(({ id, sourceIds }) => ({ id, name: SHIPPED_SET_NAMES[id](), sourceIds }))
+      .filter(collection => !stored.has(collection.id) && !unnamed.includes(collection.id))
+      .map(({ id, sourceIds }) => ({ id, name: SHIPPED_COLLECTION_NAMES[id](), sourceIds }))
 
     if (made.length > 0) {
-      await dispatch('updateCommunitiesSets', [...sets, ...made])
+      await dispatch('updateCommunitiesCollections', [...collections, ...made])
     }
 
-    // A set with no name is not listed, so that it is made once it has one
-    await dispatch('updateCommunitiesShippedSetsApplied', withShippedSetsApplied(rootGetters.getCommunitiesShippedSetsApplied).filter(id => !unnamed.includes(id)))
+    // A collection with no name is not listed, so that it is made once it has one
+    await dispatch('updateCommunitiesShippedCollectionsApplied', withShippedCollectionsApplied(rootGetters.getCommunitiesShippedCollectionsApplied).filter(id => !unnamed.includes(id)))
   } catch (error) {
-    console.error('Communities: could not make the shipped sets', error)
+    console.error('Communities: could not make the shipped collections', error)
     return
   }
 
-  // Video made marks the first application. The wall lands on the first set
-  // made with a followed source in it: an empty set is no place to land.
-  if (rootGetters.getCommunitiesActiveStop === '' && made.some(set => set.id === 'shipped:video')) {
-    const landing = made.find(set => set.sourceIds.some(sourceId => Object.hasOwn(state.communitySources, sourceId)))
+  // Video made marks the first application. The wall lands on the first collection
+  // made with a followed source in it: an empty collection is no place to land.
+  if (rootGetters.getCommunitiesActiveStop === '' && made.some(collection => collection.id === 'shipped:video')) {
+    const landing = made.find(collection => collection.sourceIds.some(sourceId => Object.hasOwn(state.communitySources, sourceId)))
 
     if (landing !== undefined) {
       try {
-        await dispatch('updateCommunitiesActiveStop', `set:${landing.id}`)
+        await dispatch('updateCommunitiesActiveStop', `collection:${landing.id}`)
       } catch (error) {
-        console.error(`Communities: made the shipped sets, but could not move to ${landing.id}`, error)
+        console.error(`Communities: made the shipped collections, but could not move to ${landing.id}`, error)
       }
     }
   }

@@ -436,24 +436,24 @@ const state = {
   // with its chip on. Only what is shown: every source is fetched whatever
   // these say.
   communitiesSourcesHidden: [],
-  // The named sets of sources, `{ id, name, sourceIds }` each, in the order
-  // they are kept (helpers/communities/sourceSets.js). Each is a stop of the
+  // The named collections of sources, `{ id, name, sourceIds }` each, in the order
+  // they are kept (helpers/communities/sourceCollections.js). Each is a stop of the
   // Communities switcher. Goes in a backup with the followed sources.
-  communitiesSets: [],
-  // The stop Communities is on: '' for All sources, `set:<id>` or
-  // `source:<id>` (helpers/communities/sourceSets.js). Machine bound, as it
+  communitiesCollections: [],
+  // The stop Communities is on: '' for All sources, `collection:<id>` or
+  // `source:<id>` (helpers/communities/sourceCollections.js). Machine bound, as it
   // changes on every zap and two machines have no reason to share a position.
   communitiesActiveStop: '',
-  // The sources whose chips are off under each set, by set id, then source id
-  // (helpers/communities/sourceSets.js). As `communitiesSourcesHidden`, but
-  // for the sets: each keeps its own, so a source off in one set stays on in
+  // The sources whose chips are off under each collection, by collection id, then source id
+  // (helpers/communities/sourceCollections.js). As `communitiesSourcesHidden`, but
+  // for the collections: each keeps its own, so a source off in one collection stays on in
   // another.
-  communitiesSetsHidden: {},
-  // The ids of the sets shipped with the app that were offered already
-  // (helpers/communities/shippedSets.js), so that each is added once per
-  // installation and one deleted stays deleted, while a shipped set added
+  communitiesCollectionsHidden: {},
+  // The ids of the collections shipped with the app that were offered already
+  // (helpers/communities/shippedCollections.js), so that each is added once per
+  // installation and one deleted stays deleted, while a shipped collection added
   // later still reaches an installation that has the others.
-  communitiesShippedSetsApplied: [],
+  communitiesShippedCollectionsApplied: [],
   // The order of the communities walls: 'votes', 'shared', 'published' or
   // 'views' (helpers/communities/shares.js, COMMUNITY_SORTS)
   communitiesSort: 'votes',

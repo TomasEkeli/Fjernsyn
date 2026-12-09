@@ -1,5 +1,5 @@
 <template>
-  <div class="setSwitcher">
+  <div class="collectionSwitcher">
     <div class="switcher">
       <button
         v-if="previousStop"
@@ -93,12 +93,12 @@ import FtCard from '../ft-card/ft-card.vue'
 
 import store from '../../store/index'
 
-import { activeStop, sourceStops } from '../../helpers/communities/sourceSets'
+import { activeStop, sourceStops } from '../../helpers/communities/sourceCollections'
 import { neighbourProfile } from '../../helpers/profileZapping'
 
 /**
  * The switcher of Communities: which stop of the ring the wall is on, All
- * sources, a set, or one source in no set (helpers/communities/sourceSets.js).
+ * sources, a collection, or one source in no collection (helpers/communities/sourceCollections.js).
  * Shaped after FtProfileSelector, a triangle either side of the button that
  * opens the list of stops and the active stop's name beneath, but its own
  * component: the stops are not profiles, and have no colour or picture.
@@ -114,17 +114,17 @@ const id = useId()
 const stopListShown = ref(false)
 let mouseDownOnButton = false
 
-/** @type {import('vue').ComputedRef<import('../../helpers/communities/sourceSets').Stop[]>} */
-const stops = computed(() => sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesSets))
+/** @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop[]>} */
+const stops = computed(() => sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesCollections))
 
-/** @type {import('vue').ComputedRef<import('../../helpers/communities/sourceSets').Stop>} */
+/** @type {import('vue').ComputedRef<import('../../helpers/communities/sourceCollections').Stop>} */
 const active = computed(() => activeStop(stops.value, store.getters.getCommunitiesActiveStop))
 
 const previousStop = computed(() => neighbourProfile(stops.value, active.value._id, -1))
 const nextStop = computed(() => neighbourProfile(stops.value, active.value._id, 1))
 
 /**
- * @param {import('../../helpers/communities/sourceSets').Stop} stop
+ * @param {import('../../helpers/communities/sourceCollections').Stop} stop
  */
 function stopName(stop) {
   return stop.kind === 'all' ? t('Communities.All Sources') : stop.name
@@ -140,7 +140,7 @@ const nextStopTitle = computed(() => nextStop.value
 const activeStopName = computed(() => stopName(active.value))
 
 /**
- * @param {import('../../helpers/communities/sourceSets').Stop} stop
+ * @param {import('../../helpers/communities/sourceCollections').Stop} stop
  */
 function zapTo(stop) {
   store.dispatch('updateCommunitiesActiveStop', stop._id).catch((error) => {
@@ -196,4 +196,4 @@ function pickStop(event) {
 }
 </script>
 
-<style scoped src="./CommunitiesSetSwitcher.css" />
+<style scoped src="./CommunitiesCollectionSwitcher.css" />
