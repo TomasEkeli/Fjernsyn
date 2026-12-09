@@ -47,13 +47,16 @@ function stringList(value) {
 }
 
 /**
- * The sets as stored, less anything that is not a set, and any set whose id
- * an earlier one already took, since two stops cannot share an `_id`.
+ * How a caller turns the stored `communitiesSets` value into sets it can
+ * trust, whatever a restored backup put there: anything that is not a set is
+ * left out, and so is any set whose id an earlier one already took, since two
+ * stops cannot share an `_id`. A set keeps every source id it lists, followed
+ * or not.
  *
  * @param {unknown} sets the setting as stored
  * @returns {SourceSet[]}
  */
-function validSets(sets) {
+export function readSets(sets) {
   if (!Array.isArray(sets)) {
     return []
   }
@@ -108,7 +111,7 @@ function hiddenOf(map, setId) {
  * @returns {Stop[]}
  */
 export function sourceStops(sources, sets) {
-  const valid = validSets(sets)
+  const valid = readSets(sets)
   const inASet = new Set(valid.flatMap(set => set.sourceIds))
   const loose = sourcesByName(sources.filter(source => !inASet.has(source._id)))
 
@@ -141,7 +144,7 @@ export function activeStop(stops, stored) {
  */
 export function stopSources(stop, sources, sets) {
   if (stop.kind === 'set') {
-    const members = new Set(validSets(sets).find(set => set.id === stop.setId)?.sourceIds)
+    const members = new Set(readSets(sets).find(set => set.id === stop.setId)?.sourceIds)
 
     return sources.filter(source => members.has(source._id))
   }
@@ -208,7 +211,7 @@ export function hiddenWithStop(stop, sourcesHidden, setsHidden, sourceId, shown)
  * @returns {SourceSet[]}
  */
 export function setsWithout(sets, sourceId) {
-  return validSets(sets).map(set => ({ ...set, sourceIds: set.sourceIds.filter(id => id !== sourceId) }))
+  return readSets(sets).map(set => ({ ...set, sourceIds: set.sourceIds.filter(id => id !== sourceId) }))
 }
 
 /**
@@ -224,7 +227,7 @@ export function setsHiddenForMembers(setsHidden, sets) {
   const map = hiddenMap(setsHidden)
 
   return Object.fromEntries(
-    validSets(sets)
+    readSets(sets)
       .filter(set => Object.hasOwn(map, set.id))
       .map(set => [set.id, map[set.id].filter(id => set.sourceIds.includes(id))])
   )

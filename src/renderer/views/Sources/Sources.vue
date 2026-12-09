@@ -203,7 +203,7 @@ import { opmlFeedUrls, sourcesOpml } from '../../helpers/communities/opml'
 import { setsChanged, setsHiddenChanged } from '../../helpers/communities/setsChanged'
 import { sourceInstance, sourceKindLabel } from '../../helpers/communities/sourceLabels'
 import { sourcesByName } from '../../helpers/communities/sourceChips'
-import { ALL_STOP_ID, setsHiddenForMembers, setsWithout, sourceStops } from '../../helpers/communities/sourceSets'
+import { ALL_STOP_ID, readSets, setsHiddenForMembers, sourceStops } from '../../helpers/communities/sourceSets'
 import { getTodayDateStrLocalTimezone, readFileWithPicker, showToast, writeFileWithPicker } from '../../helpers/utils'
 
 /**
@@ -430,13 +430,12 @@ async function importSources() {
 }
 
 /**
- * The sets as the wall reads them, which is `sourceSets.js`'s own check of
- * what is stored, got by taking out a source that no set can hold
+ * The sets as the wall reads them
  *
  * @returns {import('../../helpers/communities/sourceSets').SourceSet[]}
  */
 function storedSets() {
-  return setsWithout(store.getters.getCommunitiesSets, '')
+  return readSets(store.getters.getCommunitiesSets)
 }
 
 /**

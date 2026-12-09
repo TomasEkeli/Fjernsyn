@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { activeStop, hiddenForStop, hiddenWithStop, setsHiddenForMembers, setsWithout, sourceStops, stopSources } from './sourceSets'
+import { activeStop, hiddenForStop, hiddenWithStop, readSets, setsHiddenForMembers, setsWithout, sourceStops, stopSources } from './sourceSets'
 
 const SOURCES = [{ _id: 'a', name: 'Alpha' }, { _id: 'b', name: 'Beta' }, { _id: 'c', name: 'Gamma' }]
 const SETS = [{ id: 's1', name: 'Music', sourceIds: ['a', 'b'] }]
+
+describe('readSets', () => {
+  it('reads junk as no sets, and gives a valid list back intact, listing sources that are not followed', () => {
+    for (const junk of [undefined, null, 'sets', 3, {}, [null, 'x', { name: 'No id' }]]) {
+      expect(readSets(junk)).toEqual([])
+    }
+
+    const sets = [SETS[0], { id: 's2', name: 'Talks', sourceIds: ['gone'] }]
+    expect(readSets(sets)).toEqual(sets)
+  })
+})
 
 describe('sourceStops', () => {
   it('is all sources, then the sets in their order, then the ungrouped sources by name', () => {
