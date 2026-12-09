@@ -17,6 +17,10 @@
  * stop keeps `communitiesSourcesHidden`, so a source switched off in one set
  * stays on in another. The list arithmetic is `sourceChips.js`'s.
  *
+ * A set id is a random UUID or a `shipped:` name, never built from a set's
+ * name or a source's host: it is a field name in `communitiesSetsHidden`, and
+ * nedb refuses one with a dot in it or a dollar sign first.
+ *
  * Settings can hold anything, a restored backup included, so every value read
  * from them is checked before it is trusted.
  *
@@ -38,6 +42,11 @@ function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** @param {string} id */
+function isStorableFieldName(id) {
+  return !id.includes('.') && !id.startsWith('$')
+}
+
 /**
  * @param {unknown} value
  * @returns {string[]}
@@ -50,8 +59,9 @@ function stringList(value) {
  * How a caller turns the stored `communitiesSets` value into sets it can
  * trust, whatever a restored backup put there: anything that is not a set is
  * left out, and so is any set whose id an earlier one already took, since two
- * stops cannot share an `_id`. A set keeps every source id it lists, followed
- * or not.
+ * stops cannot share an `_id`, and so is any set whose id nedb could not store
+ * as a field name of `communitiesSetsHidden`, which would leave its pills
+ * unable to toggle. A set keeps every source id it lists, followed or not.
  *
  * @param {unknown} sets the setting as stored
  * @returns {SourceSet[]}
@@ -65,7 +75,7 @@ export function readSets(sets) {
   const valid = []
 
   for (const set of sets) {
-    if (!isRecord(set) || typeof set.id !== 'string' || set.id === '' || seen.has(set.id)) {
+    if (!isRecord(set) || typeof set.id !== 'string' || set.id === '' || seen.has(set.id) || !isStorableFieldName(set.id)) {
       continue
     }
 
