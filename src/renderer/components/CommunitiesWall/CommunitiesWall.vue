@@ -201,6 +201,7 @@ import { shippedHackerTubeTaxonomy } from '../../helpers/communities/hackertubeB
 import { communitySortOf, wallVideos } from '../../helpers/communities/shares'
 import { shownSourceIds, sourcesByName } from '../../helpers/communities/sourceChips'
 import { activeStop, hiddenForStop, hiddenWithStop, sourceStops, stopSources } from '../../helpers/communities/sourceSets'
+import { neighbourProfile, zapStepForKey } from '../../helpers/profileZapping'
 import { aiIsShown, withAiPreference } from '../../helpers/aiShown'
 import { setWatchedShown, watchedIsShown, withWatchedPreference } from '../../helpers/watchedShown'
 import { THUMBNAIL_BADGE } from '../../helpers/thumbnailBadge'
@@ -663,7 +664,29 @@ function refresh() {
 }
 
 /**
- * R and F5 refresh, as on the subscriptions page and Explore
+ * Ctrl+Right and Ctrl+Left zap to the next and previous stop, as the
+ * switcher's triangles do. Only on Communities: a source's page has no stops,
+ * and steps between sources instead (views/CommunitySource).
+ *
+ * @param {KeyboardEvent} event
+ */
+function zapStop(event) {
+  const step = zapStepForKey(event)
+  if (step === 0) { return }
+
+  event.preventDefault()
+
+  const next = neighbourProfile(sourceStops(store.getters.getCommunitySources, store.getters.getCommunitiesSets), stop.value._id, step)
+  if (next) {
+    store.dispatch('updateCommunitiesActiveStop', next._id).catch((error) => {
+      console.error('Communities: could not keep the stop', error)
+    })
+  }
+}
+
+/**
+ * R and F5 refresh, as on the subscriptions page and Explore, and Ctrl with
+ * the arrows zaps between stops
  *
  * @param {KeyboardEvent} event
  */
@@ -674,6 +697,10 @@ function keyboardShortcutHandler(event) {
 
   // Avoid handling events due to user holding a key (not released)
   if (event.repeat) { return }
+
+  if (props.sourceId === null) {
+    zapStop(event)
+  }
 
   switch (event.key.toLowerCase()) {
     case 'f5':

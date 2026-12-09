@@ -9,6 +9,7 @@ import FtLoader from '../../components/FtLoader/FtLoader.vue'
 import FtRefreshWidget from '../../components/FtRefreshWidget/FtRefreshWidget.vue'
 import FtToggleChip from '../../components/FtToggleChip/FtToggleChip.vue'
 import Communities from './Communities.vue'
+import CommunitiesWall from '../../components/CommunitiesWall/CommunitiesWall.vue'
 import CommunitiesSetSwitcher from '../../components/CommunitiesSetSwitcher/CommunitiesSetSwitcher.vue'
 import CommunitiesVoteBadge from '../../components/CommunitiesVoteBadge/CommunitiesVoteBadge.vue'
 import { ThumbnailBadgeProbe } from '../../testing/thumbnailBadgeProbe'
@@ -623,6 +624,53 @@ describe('Communities', () => {
           { type: 'updateCommunitiesActiveStop', payload: 'set:s1' },
           { type: 'updateCommunitiesActiveStop', payload: '' },
         ])
+      })
+
+      it('zaps to the next stop on ctrl+right and the previous on ctrl+left', async () => {
+        mountOnStop({ sets: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        // From All sources, the first stop: forward to the second, back to the last
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', ctrlKey: true }))
+        await flushPromises()
+
+        expect(store.dispatched).toEqual([
+          { type: 'updateCommunitiesActiveStop', payload: 'set:s1' },
+          { type: 'updateCommunitiesActiveStop', payload: 'source:b' },
+        ])
+      })
+
+      it('does not zap on a key held down, while typing, or without ctrl', async () => {
+        mountOnStop({ sets: MUSIC })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, repeat: true }))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+
+        const input = document.createElement('input')
+        input.classList.add('ft-input')
+        document.body.appendChild(input)
+        input.focus()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
+        input.remove()
+
+        expect(store.dispatched).toEqual([])
+      })
+
+      it('does not zap on a source"s own page', async () => {
+        store.setGetter('getCommunitySources', [ALPHA, BETA])
+        store.setGetter('getCommunitiesSets', MUSIC)
+        mountWithApp(CommunitiesWall, { store, props: { sourceId: 'a', title: 'Alpha' }, stubs: { FtElementList: true, FtAutoLoadNextPageWrapper: false } })
+        await flushPromises()
+        store.dispatched.length = 0
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true }))
+        await flushPromises()
+
+        expect(store.dispatched.some(call => call.type === 'updateCommunitiesActiveStop')).toBe(false)
       })
 
       it('says no source is shown on a set whose members were all unfollowed, rather than nothing shared', async () => {
