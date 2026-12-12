@@ -215,11 +215,18 @@ async function growPastTheThreshold(m) {
 const HEADER_Z = { appVersion: '0.1.0', installationId: 'installation-z', machineName: 'MACHINE-z' }
 
 /** An archive of another machine's, gzipped, in the backup folder */
-function writeForeignArchive(sections = { profiles: [MAIN_PROFILE] }, cut = { 'installation-z': 4 }) {
-  const text = writeArchive({ ...HEADER_Z, cut, sections })
+function writeForeignArchive(sections = { profiles: [MAIN_PROFILE] }, cut = { 'installation-z': 4 }, stateTimes = {}) {
+  const text = writeArchive({ ...HEADER_Z, cut, stateTimes, sections })
   const file = baseFileName(hashOf(text))
   writeFileSync(kept(file), gzipSync(text))
   return file
+}
+
+/** The archive a machine is rebased onto, with the claims that rebase folded */
+function rebasedOnto(m, name, sections, stateTimes) {
+  const text = writeArchive({ appVersion: '0.1.0', installationId: `installation-${name}`, machineName: `MACHINE-${name}`, cut: {}, stateTimes, sections })
+  writeFileSync(kept(baseFileName(hashOf(text))), gzipSync(text))
+  saveKeeperState(m, { archive: hashOf(text) })
 }
 
 /** The folder as the version before this one left it: a base with no cut, and the sync file's changes since it */
@@ -1606,6 +1613,82 @@ describe('the keeper', () => {
 
       await a.keeper.tick()
       expect((await settingsOf(a)).showSubscriptionsLive).toBe(true)
+    })
+
+    it('keeps the watch progress the current archive claims, against an older archive, with nothing published since the rebase', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764160000000), watchProgress: 90 }
+      await a.datastores.history.insertAsync(watched)
+
+      // A rebase publishes nothing, so the archive's folded times are all
+      // this machine has to argue with, and it has no state file of its own
+      const claimedAt = Date.now() - HOUR_MS
+      rebasedOnto(a, 'a', { history: [watched], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-a' } })
+
+      writeForeignArchive(
+        { history: [{ ...watched, watchProgress: 5 }] },
+        { 'installation-z': 4 },
+        { 'history/aaaaaaaaaaa': { at: claimedAt - HOUR_MS, by: 'installation-z' } },
+      )
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 90 })
+    })
+
+    it('takes in an archive whose claim is newer than the current archive\'s, with nothing published since the rebase', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764160000000), watchProgress: 90 }
+      await a.datastores.history.insertAsync(watched)
+
+      const claimedAt = Date.now() - HOUR_MS
+      rebasedOnto(a, 'a', { history: [watched], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-a' } })
+
+      writeForeignArchive(
+        { history: [{ ...watched, watchProgress: 5 }] },
+        { 'installation-z': 4 },
+        { 'history/aaaaaaaaaaa': { at: claimedAt + 60_000, by: 'installation-z' } },
+      )
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 5 })
+    })
+
+    it('does not republish a setting an older archive offers it, so the other machine\'s newer change stands', async () => {
+      mkdirSync(keptFolder())
+
+      const live = { _id: 'showSubscriptionsLive', value: true }
+      const sections = { settings: [live], profiles: [MAIN_PROFILE] }
+      const claimedAt = Date.now() - HOUR_MS
+
+      // b is rebased onto an archive that folded its claim for the setting,
+      // and has published nothing since
+      const b = await machine('b', { settings: [live] })
+      rebasedOnto(b, 'b', sections, { 'settings/showSubscriptionsLive': { at: claimedAt, by: 'installation-b' } })
+
+      writeForeignArchive(sections, { 'installation-z': 4 }, { 'settings/showSubscriptionsLive': { at: claimedAt - HOUR_MS, by: 'installation-z' } })
+
+      await b.keeper.start()
+      await b.keeper.tick()
+
+      // a turned the setting off after b's claim, and says so in its own
+      // state file, which is the only word anything has for it
+      const a = await machine('a', { settings: [{ _id: 'showSubscriptionsLive', value: false }] })
+      rebasedOnto(a, 'a', sections, { 'settings/showSubscriptionsLive': { at: claimedAt, by: 'installation-b' } })
+      writeFileSync(ownState('a'), writeStateFile({
+        archive: stateOf(a).archive,
+        records: { 'settings/showSubscriptionsLive': { at: claimedAt + 60_000, fields: { _id: 'showSubscriptionsLive', value: false } } },
+      }))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect((await settingsOf(a)).showSubscriptionsLive).toBe(false)
     })
 
     it('reads each of more than twenty archives once, however many passes it makes', async () => {

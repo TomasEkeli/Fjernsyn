@@ -1727,6 +1727,9 @@ export function createKeeper({
     const inFolder = new Set(names.filter(name => isBaseFileName(name)).sort())
     const moved = new Set()
 
+    /** @type {import('../../renderer/helpers/keptBackup').StateTimes | null} */
+    let folded = null
+
     for (const name of inFolder) {
       if (read.has(name)) { continue }
 
@@ -1761,7 +1764,12 @@ export function createKeeper({
       const hash = sha256(text)
 
       if (header.ok && hash !== state.archive && !state.taken.includes(hash)) {
-        for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes })) { moved.add(section) }
+        // Read at the first archive worth taking in, so a pass over a folder
+        // that offers nothing opens no file. The current archive is cached
+        // from the last write, so this costs nothing after the first read
+        folded ??= await foldedStateTimes(folder)
+
+        for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes }, folded)) { moved.add(section) }
       }
 
       if (!state.taken.includes(hash)) {
@@ -1795,11 +1803,34 @@ export function createKeeper({
   }
 
   /**
+   * The strongest claim this machine has for a key: what it last published,
+   * or what its current archive folded, whichever is newer.
+   *
+   * A rebase publishes nothing and leaves the claims it was holding in the
+   * new archive's folded times. Without those, every record is unclaimed in
+   * the window after a rebase and any archive still in the folder, however
+   * stale, writes its value over this machine's.
+   *
+   * @param {string} key
+   * @param {import('../../renderer/helpers/keptBackup').StateTimes} folded
+   * @returns {{ at: number, by: string } | null}
+   */
+  function strongestClaim(key, folded) {
+    const mine = published[key] === undefined ? null : { at: published[key].at, by: installationId }
+    const held = folded[key] ?? null
+
+    if (mine === null || held === null) { return mine ?? held }
+
+    return held.at > mine.at || (held.at === mine.at && held.by > mine.by) ? held : mine
+  }
+
+  /**
    * One archive's folded state onto this machine's records
    * @param {{ hash: string, text: string, stateTimes: import('../../renderer/helpers/keptBackup').StateTimes }} archive
+   * @param {import('../../renderer/helpers/keptBackup').StateTimes} defended what the current archive folded
    * @returns {Promise<string[]>} the sections whose records moved
    */
-  async function takeInOneArchive(archive) {
+  async function takeInOneArchive(archive, defended) {
     const theirs = JSON.parse(archive.text)?.sections
     if (theirs === null || typeof theirs !== 'object') { return [] }
 
@@ -1824,8 +1855,8 @@ export function createKeeper({
         const folded = archive.stateTimes[key]
         if (folded === undefined) { continue }
 
-        const mine = published[key]
-        if (mine !== undefined && (mine.at > folded.at || (mine.at === folded.at && installationId > folded.by))) { continue }
+        const mine = strongestClaim(key, defended)
+        if (mine !== null && (mine.at > folded.at || (mine.at === folded.at && mine.by > folded.by))) { continue }
 
         const held = here.get(key)
         const { state: fields } = splitFields(section, record)
