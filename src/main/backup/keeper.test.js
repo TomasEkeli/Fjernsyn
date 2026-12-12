@@ -1694,12 +1694,15 @@ describe('the keeper', () => {
     it('takes in an archive the claim it published argues with, whatever machine the fold names', async () => {
       mkdirSync(keptFolder())
       const a = await machine('a')
-      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764160000000), watchProgress: 50 }
+
+      // Watched at the time it claims, so the start's honest pass leaves the
+      // claim where the state file put it
+      const claimedAt = Date.now() - HOUR_MS
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', claimedAt), watchProgress: 50 }
       await a.datastores.history.insertAsync(watched)
 
       // The fold names a machine whose value never reached these datastores,
       // which the state files alone are enough to put there
-      const claimedAt = Date.now() - HOUR_MS
       rebasedOnto(a, 'a', { history: [{ ...watched, watchProgress: 10 }], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-z' } })
 
       writeFileSync(ownState('a'), writeStateFile({
