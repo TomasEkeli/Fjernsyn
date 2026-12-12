@@ -188,9 +188,6 @@ describe('the rules the newest value does not settle', () => {
   const OFFERED_KEY = 'settings/communitiesStarterSourcesOffered'
   const offered = (at, value) => stateFile({ [OFFERED_KEY]: { at, fields: { _id: 'communitiesStarterSourcesOffered', value } } })
 
-  const SOURCE_ID = 'lemmy:videos@lemmy.example'
-  const share = (at, votes) => ({ at, fields: { _id: `${SOURCE_ID}|video000001`, sourceId: SOURCE_ID, videoId: 'video000001', votes, seenAt: at } })
-
   it('keeps communitiesStarterSourcesOffered as the union of both machines\' lists', () => {
     // What mergeStarterSourcesOffered exists for: the list only grows, so one
     // machine's unfollows never have the starter sources offered again
@@ -202,35 +199,12 @@ describe('the rules the newest value does not settle', () => {
     const merged = mergeStateRecords(files)
     expect(merged[OFFERED_KEY].fields.value).toEqual(['hackertube', 'lemmy:theirs@lemmy.example'])
 
-    SETTLED_BY_RULE.settings(merged, { files, sections: {} })
+    SETTLED_BY_RULE.settings(merged, { files })
 
     expect(merged[OFFERED_KEY]).toEqual({
       at: 40,
       by: 'bbbb',
       fields: { _id: 'communitiesStarterSourcesOffered', value: ['hackertube', 'lemmy:mine@lemmy.example', 'lemmy:theirs@lemmy.example'] },
     })
-  })
-
-  it('drops a share whose source nothing follows after the merge', () => {
-    // What dropUnfollowedShares exists for: this machine unfollowed the source
-    // while the other refreshed one of its shares, and the refresh must not
-    // bring back a share of nothing, which no unfollow would ever remove
-    const merged = { [`communityShares/${SOURCE_ID}|video000001`]: { by: 'bbbb', ...share(40, 9) } }
-
-    SETTLED_BY_RULE.communityShares(merged, { files: [], sections: { communitySources: [] } })
-
-    expect(merged).toEqual({})
-  })
-
-  it('keeps a share whose source arrives in the same merge', () => {
-    const key = `communityShares/${SOURCE_ID}|video000001`
-    const merged = {
-      [`communitySources/${SOURCE_ID}`]: { at: 40, by: 'bbbb', fields: { _id: SOURCE_ID, name: 'videos@lemmy.example' } },
-      [key]: { by: 'bbbb', ...share(40, 9) },
-    }
-
-    SETTLED_BY_RULE.communityShares(merged, { files: [], sections: { communitySources: [] } })
-
-    expect(Object.keys(merged)).toContain(key)
   })
 })

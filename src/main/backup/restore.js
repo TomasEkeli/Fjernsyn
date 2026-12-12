@@ -24,7 +24,10 @@ export const SAFETY_COPIES_KEPT = 3
 const SAFETY_COPY_PATTERN = /^before-restore-\d{4}-\d{2}-\d{2}-\d{6}\.json$/
 
 /**
- * The datastore each section of a backup replaces, in the order they are written
+ * The datastore each section of a backup replaces, in the order they are
+ * written. No shares: nothing backs them up any more, and a restore must
+ * never empty a datastore it cannot fill. The wall is rebuilt by the next
+ * crawl of the sources the restore did write.
  * @type {ReadonlyArray<[section: string, datastore: string]>}
  */
 const SECTION_DATASTORES = Object.freeze([
@@ -37,7 +40,6 @@ const SECTION_DATASTORES = Object.freeze([
   ['channels', 'channels'],
   ['aiVerdicts', 'aiVerdicts'],
   ['communitySources', 'communitySources'],
-  ['communityShares', 'communityShares'],
 ])
 
 /**
@@ -64,7 +66,20 @@ export function isRestorableSetting(id, value) {
 
 /**
  * @typedef {import('@seald-io/nedb').default} Datastore
- * @typedef {Record<'settings' | 'profiles' | 'playlists' | 'history' | 'searchHistory' | 'channels' | 'aiVerdicts' | 'later' | 'communitySources' | 'communityShares', Datastore>} Datastores
+ */
+
+/**
+ * Every datastore the app has, which is what `keeperIpc` hands over: the
+ * module itself. A restore writes the backup's own sections and leaves the
+ * rest, the community shares among them, where they are.
+ *
+ * @typedef {Record<
+ *   'settings' | 'profiles' | 'playlists' | 'history' | 'searchHistory' |
+ *   'subscriptionCache' | 'channels' | 'aiVerdicts' | 'later' |
+ *   'communitySources' | 'communityShares' | 'communityVideos' |
+ *   'communitySourceData',
+ *   Datastore
+ * >} Datastores
  */
 
 /**

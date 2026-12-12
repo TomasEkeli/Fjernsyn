@@ -33,10 +33,11 @@ export const BACKUP_FORMAT = 'fjernsyn-backup'
 export const BACKUP_FORMAT_VERSION = 1
 
 /**
- * The sections, in the order they are written
- * @type {readonly ['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources', 'communityShares']}
+ * The sections, in the order they are written. Community shares are not one:
+ * a crawl rebuilds them, and they were nearly the whole of a 14 MB archive.
+ * @type {readonly ['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources']}
  */
-export const BACKUP_SECTIONS = Object.freeze(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources', 'communityShares'])
+export const BACKUP_SECTIONS = Object.freeze(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources'])
 
 /** @typedef {typeof BACKUP_SECTIONS[number]} BackupSection */
 
@@ -181,14 +182,12 @@ export function readBackup(text, { knownSettings = [], machineBoundSettings, kee
     counts[section] = count
   }
 
-  // A backup that follows nothing never replaces what is followed (and the
-  // shares go with the sources): it is far more likely a machine that never
-  // opened Communities than one that unfollowed everything
+  // A backup that follows nothing never replaces what is followed: it is far
+  // more likely a machine that never opened Communities than one that
+  // unfollowed everything
   if (!(sections.communitySources?.length > 0)) {
-    for (const section of ['communitySources', 'communityShares']) {
-      delete sections[section]
-      delete counts[section]
-    }
+    delete sections.communitySources
+    delete counts.communitySources
   }
 
   // Profiles without the one that holds every subscription would leave the
@@ -356,15 +355,6 @@ const CHECKS = {
     }
 
     return { record: backedUpSource(record) }
-  },
-
-  // One source's share of one video, keyed by both; seenAt is its time
-  communityShares(record) {
-    if (!isNonEmptyString(record._id) || !isNonEmptyString(record.sourceId) || !isNonEmptyString(record.videoId) || typeof record.seenAt !== 'number') {
-      return { leftOut: 'missingFields' }
-    }
-
-    return { record }
   },
 }
 

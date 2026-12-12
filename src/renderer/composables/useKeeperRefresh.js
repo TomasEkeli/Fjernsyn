@@ -33,7 +33,7 @@ import { DBPlaylistHandlers } from '../../datastores/handlers/index'
 
 /**
  * The sections a sync file holds, as the keeper names them
- * @typedef {'profiles' | 'history' | 'playlists' | 'later' | 'searchHistory' | 'settings' | 'channels' | 'aiVerdicts' | 'communitySources' | 'communityShares'} KeeperSection
+ * @typedef {'profiles' | 'history' | 'playlists' | 'later' | 'searchHistory' | 'settings' | 'channels' | 'aiVerdicts' | 'communitySources'} KeeperSection
  */
 
 /** Each section but settings and profiles, which go first, and its action */
@@ -130,8 +130,9 @@ async function reload(store, sections, defaultProfileName, historyChanges = null
     }
   }
 
-  // The followed sources and their shares are read together, as one load
-  if (sections.has('communitySources') || sections.has('communityShares')) {
+  // The followed sources and the shares this machine has crawled are read
+  // together, as one load
+  if (sections.has('communitySources')) {
     loads.push(store.dispatch('grabCommunities'))
   }
 

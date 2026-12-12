@@ -256,14 +256,15 @@ describe('the Backup group', () => {
     it('leaves out the subscription cache', async () => {
       const { document } = await exportBackup()
 
-      expect(Object.keys(document.sections)).toEqual(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources', 'communityShares'])
+      expect(Object.keys(document.sections)).toEqual(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources'])
     })
 
-    it('writes the followed sources without this machine\'s refresh times, and the shares of all but HackerTube', async () => {
+    it('writes the followed sources without this machine\'s refresh times, and no shares at all', async () => {
       const { document } = await exportBackup()
 
       expect(document.sections.communitySources).toEqual([HACKERTUBE, LEMMY])
-      expect(document.sections.communityShares).toEqual([LEMMY_SHARE])
+      expect(document.sections.communityShares).toBeUndefined()
+      expect(DBCommunityHandlers.findShares).not.toHaveBeenCalled()
     })
 
     it('still writes the backup when main cannot say the machine name, without one', async () => {
@@ -349,12 +350,11 @@ describe('the Backup group', () => {
       expect(text).not.toContain('downloads are running')
     })
 
-    it('names the followed sources and their shares among what the backup holds', async () => {
-      await chooseBackup(backupFile({ communitySources: [HACKERTUBE, LEMMY], communityShares: [LEMMY_SHARE] }))
+    it('names the followed sources among what the backup holds', async () => {
+      await chooseBackup(backupFile({ communitySources: [HACKERTUBE, LEMMY] }))
 
       const text = confirmation().textContent
       expect(text).toContain('Followed sources in Communities: 2')
-      expect(text).toContain('Videos the Communities sources shared: 1')
     })
 
     it('says when the backup is from this installation, and on which machine', async () => {
@@ -460,6 +460,17 @@ describe('the Backup group', () => {
         settings: [{ _id: 'maxVolume', value: 300 }],
       })
       expect(toasts().at(-1)).toBe('Restoring the backup. Fjernsyn restarts when it is done.')
+    })
+
+    it('leaves the shares of a backup written before they left the format alone, and says nothing is wrong', async () => {
+      await chooseBackup(backupFile({ communitySources: [HACKERTUBE, LEMMY], communityShares: [LEMMY_SHARE] }))
+
+      confirmationButton('Restore').click()
+      await flushPromises()
+
+      const [request] = window.ftElectron.restoreBackup.mock.calls[0]
+      expect(request.sections).toEqual({ communitySources: [HACKERTUBE, LEMMY] })
+      expect(toasts()).toEqual(['Restoring the backup. Fjernsyn restarts when it is done.'])
     })
 
     it('shows a failure with where the safety copy is', async () => {

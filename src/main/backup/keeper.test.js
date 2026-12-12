@@ -46,7 +46,8 @@ const DATASTORE_FILES = {
 
 const MAIN_PROFILE = { _id: 'allChannels', name: 'All Channels', bgColor: '#000000', textColor: '#FFFFFF', subscriptions: [] }
 
-const DAY_MS = 24 * 60 * 60_000
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
 
 let root
 
@@ -214,11 +215,18 @@ async function growPastTheThreshold(m) {
 const HEADER_Z = { appVersion: '0.1.0', installationId: 'installation-z', machineName: 'MACHINE-z' }
 
 /** An archive of another machine's, gzipped, in the backup folder */
-function writeForeignArchive(sections = { profiles: [MAIN_PROFILE] }, cut = { 'installation-z': 4 }) {
-  const text = writeArchive({ ...HEADER_Z, cut, sections })
+function writeForeignArchive(sections = { profiles: [MAIN_PROFILE] }, cut = { 'installation-z': 4 }, stateTimes = {}) {
+  const text = writeArchive({ ...HEADER_Z, cut, stateTimes, sections })
   const file = baseFileName(hashOf(text))
   writeFileSync(kept(file), gzipSync(text))
   return file
+}
+
+/** The archive a machine is rebased onto, with the claims that rebase folded */
+function rebasedOnto(m, name, sections, stateTimes) {
+  const text = writeArchive({ appVersion: '0.1.0', installationId: `installation-${name}`, machineName: `MACHINE-${name}`, cut: {}, stateTimes, sections })
+  writeFileSync(kept(baseFileName(hashOf(text))), gzipSync(text))
+  saveKeeperState(m, { archive: hashOf(text) })
 }
 
 /** The folder as the version before this one left it: a base with no cut, and the sync file's changes since it */
@@ -447,20 +455,29 @@ describe('the keeper', () => {
       expect(existsSync(ownSegment('a', 2))).toBe(false)
     })
 
-    it('keeps a closed segment and a superseded archive until they are seven days old, and the current ones however old', async () => {
-      mkdirSync(keptFolder())
-      const a = await machine('a')
-
-      // The archive this machine's state file is a delta against, old enough
-      // to go were it not the current one
+    /**
+     * The folder with this machine's current archive in it, superseded
+     * archives at the ages given, and the keeper's memory naming the current
+     * one. Returns the current archive's file name.
+     */
+    function archivesAged(m, ages) {
       const text = writeArchive({ ...HEADER_Z, cut: { 'installation-z': 4 }, sections: { profiles: [MAIN_PROFILE] } })
       const current = baseFileName(hashOf(text))
       writeFileSync(kept(current), gzipSync(text))
+      saveKeeperState(m, { archive: hashOf(text), segment: 3, seq: 5 })
 
-      mkdirSync(backupsOf(a), { recursive: true })
-      writeFileSync(path.join(backupsOf(a), 'keeper-state.json'), JSON.stringify({
-        folder: keptFolder(), archive: hashOf(text), segment: 3, seq: 5, applied: {}, contentHash: null, stateBytes: 0,
-      }))
+      for (const [name, age] of Object.entries(ages)) {
+        if (name !== current) { writeFileSync(kept(name), 'synthetic\n') }
+        ageFile(kept(name), age)
+      }
+
+      return current
+    }
+
+    it('keeps a closed segment until it is seven days old, and the current archive however old', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const current = archivesAged(a, {})
 
       const old = {
         [current]: 8 * DAY_MS,
@@ -468,8 +485,6 @@ describe('the keeper', () => {
         [segmentName('installation-a', 1)]: 6 * DAY_MS,
         [segmentName('installation-a', 3)]: 8 * DAY_MS,
         [segmentName('installation-z', 0)]: 8 * DAY_MS,
-        'base-1111111111111111.json.gz': 8 * DAY_MS,
-        'base-2222222222222222.json.gz': 6 * DAY_MS,
       }
       for (const [name, age] of Object.entries(old)) {
         if (name !== current) { writeFileSync(kept(name), 'synthetic\n') }
@@ -481,11 +496,55 @@ describe('the keeper', () => {
 
       expect(readdirSync(keptFolder()).sort()).toEqual([
         current,
-        'base-2222222222222222.json.gz',
         segmentName('installation-a', 1),
         segmentName('installation-a', 3),
         segmentName('installation-z', 0),
         'state-installation-a.json',
+      ].sort())
+    })
+
+    it('keeps the current archive and the three newest superseded ones, deleting the rest whatever their age', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const current = archivesAged(a, {
+        'base-2222222222222222.json.gz': 2 * DAY_MS,
+        'base-3333333333333333.json.gz': 3 * DAY_MS,
+        'base-4444444444444444.json.gz': 4 * DAY_MS,
+        'base-5555555555555555.json.gz': 5 * DAY_MS,
+        'base-6666666666666666.json.gz': 6 * DAY_MS,
+      })
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(archives()).toEqual([
+        current,
+        'base-2222222222222222.json.gz',
+        'base-3333333333333333.json.gz',
+        'base-4444444444444444.json.gz',
+      ].sort())
+    })
+
+    it('keeps an archive younger than a day that is over the count, and removes the older one beside it', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const current = archivesAged(a, {
+        'base-1111111111111111.json.gz': 1 * HOUR_MS,
+        'base-2222222222222222.json.gz': 2 * HOUR_MS,
+        'base-3333333333333333.json.gz': 3 * HOUR_MS,
+        'base-4444444444444444.json.gz': 4 * HOUR_MS,
+        'base-5555555555555555.json.gz': 2 * DAY_MS,
+      })
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(archives()).toEqual([
+        current,
+        'base-1111111111111111.json.gz',
+        'base-2222222222222222.json.gz',
+        'base-3333333333333333.json.gz',
+        'base-4444444444444444.json.gz',
       ].sort())
     })
 
@@ -633,6 +692,22 @@ describe('the keeper', () => {
       expect(readFileSync(ownState('a'), 'utf8')).toBe(text)
       expect(a.keeper.hasChanged()).toBe(false)
       expect(await logOf(a)).toMatch(/content unchanged/)
+    })
+
+    it('leaves the community shares out of the archive, keeps the sources without this machine\'s fields, and does not wake for a share', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      await a.datastores.communitySources.insertAsync({ _id: 'followed', kind: 'lemmy', url: 'https://lemmy.example/c/followed', name: 'A followed source', followedAt: 1, checkedAt: 2, dataGenerated: '2026-12-12' })
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      const { sections } = JSON.parse(archiveText(archives()[0]))
+      expect(sections.communityShares).toBeUndefined()
+      expect(sections.communitySources).toEqual([{ _id: 'followed', kind: 'lemmy', url: 'https://lemmy.example/c/followed', name: 'A followed source', followedAt: 1 }])
+
+      // What a crawl does, every hour, with thousands of records
+      await a.datastores.communityShares.insertAsync({ _id: 'followed|aaaaaaaaaaa', sourceId: 'followed', videoId: 'aaaaaaaaaaa', seenAt: 3 })
+      expect(a.keeper.hasChanged()).toBe(false)
     })
 
     it('says why it could not write and since when, tries again each tick, and clears it once it writes', async () => {
@@ -1403,7 +1478,7 @@ describe('the keeper', () => {
       expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 60 })
     })
 
-    it('keeps the starter sources list as a union, and drops a share of a source nothing follows', async () => {
+    it('keeps the starter sources list as a union, and writes no share, whatever a state file claims', async () => {
       mkdirSync(keptFolder())
       const a = await machine('a', { settings: [{ _id: 'communitiesStarterSourcesOffered', value: ['starter-one'] }] })
       await a.datastores.communitySources.insertAsync({ _id: 'followed', name: 'A followed source' })
@@ -1428,9 +1503,10 @@ describe('the keeper', () => {
 
       expect((await settingsOf(a)).communitiesStarterSourcesOffered).toEqual(['starter-one', 'starter-three', 'starter-two'])
 
+      // Shares are no longer a section, so a key naming one settles nothing
       const shares = await a.datastores.communityShares.findAsync({})
       expect(Object.fromEntries(shares.map(({ _id, title }) => [_id, title]))).toEqual({
-        'share-of-followed': 'From the other machine',
+        'share-of-followed': 'As it was here',
         'share-of-gone': 'As it was here',
       })
     })
@@ -1537,6 +1613,245 @@ describe('the keeper', () => {
 
       await a.keeper.tick()
       expect((await settingsOf(a)).showSubscriptionsLive).toBe(true)
+    })
+
+    it('keeps the watch progress the current archive claims, against an older archive, with nothing published since the rebase', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764160000000), watchProgress: 90 }
+      await a.datastores.history.insertAsync(watched)
+
+      // A rebase publishes nothing, so the archive's folded times are all
+      // this machine has to argue with, and it has no state file of its own
+      const claimedAt = Date.now() - HOUR_MS
+      rebasedOnto(a, 'a', { history: [watched], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-a' } })
+
+      writeForeignArchive(
+        { history: [{ ...watched, watchProgress: 5 }] },
+        { 'installation-z': 4 },
+        { 'history/aaaaaaaaaaa': { at: claimedAt - HOUR_MS, by: 'installation-z' } },
+      )
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 90 })
+    })
+
+    it('takes in an archive whose claim is newer than the current archive\'s, with nothing published since the rebase', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764160000000), watchProgress: 90 }
+      await a.datastores.history.insertAsync(watched)
+
+      const claimedAt = Date.now() - HOUR_MS
+      rebasedOnto(a, 'a', { history: [watched], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-a' } })
+
+      writeForeignArchive(
+        { history: [{ ...watched, watchProgress: 5 }] },
+        { 'installation-z': 4 },
+        { 'history/aaaaaaaaaaa': { at: claimedAt + 60_000, by: 'installation-z' } },
+      )
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 5 })
+    })
+
+    it('keeps the setting the other machine changed later, when an older archive offers the one it already holds', async () => {
+      mkdirSync(keptFolder())
+
+      const live = { _id: 'showSubscriptionsLive', value: true }
+      const sections = { settings: [live], profiles: [MAIN_PROFILE] }
+      const claimedAt = Date.now() - HOUR_MS
+
+      // b is rebased onto an archive that folded its claim for the setting,
+      // and has published nothing since
+      const b = await machine('b', { settings: [live] })
+      rebasedOnto(b, 'b', sections, { 'settings/showSubscriptionsLive': { at: claimedAt, by: 'installation-b' } })
+
+      writeForeignArchive(sections, { 'installation-z': 4 }, { 'settings/showSubscriptionsLive': { at: claimedAt - HOUR_MS, by: 'installation-z' } })
+
+      await b.keeper.start()
+      await b.keeper.tick()
+
+      // a turned the setting off after b's claim, and says so in its own
+      // state file, which is the only word anything has for it
+      const a = await machine('a', { settings: [{ _id: 'showSubscriptionsLive', value: false }] })
+      rebasedOnto(a, 'a', sections, { 'settings/showSubscriptionsLive': { at: claimedAt, by: 'installation-b' } })
+      writeFileSync(ownState('a'), writeStateFile({
+        archive: stateOf(a).archive,
+        records: { 'settings/showSubscriptionsLive': { at: claimedAt + 60_000, fields: { _id: 'showSubscriptionsLive', value: false } } },
+      }))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect((await settingsOf(a)).showSubscriptionsLive).toBe(false)
+    })
+
+    it('takes in an archive the claim it published argues with, whatever machine the fold names', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+
+      // Watched at the time it claims, so the start's honest pass leaves the
+      // claim where the state file put it
+      const claimedAt = Date.now() - HOUR_MS
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', claimedAt), watchProgress: 50 }
+      await a.datastores.history.insertAsync(watched)
+
+      // The fold names a machine whose value never reached these datastores,
+      // which the state files alone are enough to put there
+      rebasedOnto(a, 'a', { history: [{ ...watched, watchProgress: 10 }], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-z' } })
+
+      writeFileSync(ownState('a'), writeStateFile({
+        archive: stateOf(a).archive,
+        records: { 'history/aaaaaaaaaaa': { at: claimedAt, fields: watched } },
+      }))
+
+      writeForeignArchive(
+        { history: [{ ...watched, watchProgress: 90 }] },
+        { 'installation-z': 4 },
+        { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-y' } },
+      )
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 90 })
+    })
+
+    it('reads each of more than twenty archives once, however many passes it makes', async () => {
+      mkdirSync(keptFolder())
+
+      const reads = []
+      const fileSystem = {
+        ...fs,
+        readFile: (file, ...rest) => {
+          if (isBaseFileName(path.basename(file))) { reads.push(path.basename(file)) }
+          return fs.readFile(file, ...rest)
+        },
+      }
+
+      // More archives than the taken set used to remember, all of them young
+      // enough that nothing prunes them between the two passes
+      const written = Array.from({ length: 25 }, (_, n) => writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': n + 1 }))
+
+      const a = await machine('a', { fileSystem })
+      saveKeeperState(a, { archive: hashOf(archiveText(written[0])) })
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      // The current archive is read by the write as well, so only the others
+      // say whether a pass went over the same ground twice
+      const counted = {}
+      for (const name of reads.filter(name => name !== written[0])) { counted[name] = (counted[name] ?? 0) + 1 }
+
+      expect(archives()).toHaveLength(25)
+      expect(Object.keys(counted).sort()).toEqual([...written.slice(1)].sort())
+      expect(Object.entries(counted).filter(([, times]) => times !== 1)).toEqual([])
+    })
+
+    /** A keeper whose current archive is one of another machine's, counting the base files it reads */
+    async function readingMachine() {
+      const reads = []
+      const fileSystem = {
+        ...fs,
+        readFile: (file, ...rest) => {
+          if (isBaseFileName(path.basename(file))) { reads.push(path.basename(file)) }
+          return fs.readFile(file, ...rest)
+        },
+      }
+
+      const current = writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': 9 })
+      const a = await machine('a', { fileSystem })
+      saveKeeperState(a, { archive: hashOf(archiveText(current)) })
+
+      return { a, reads: name => reads.filter(read => read === name).length }
+    }
+
+    it('reads an archive whose name does not name its content once, not once a pass', async () => {
+      mkdirSync(keptFolder())
+      const { a, reads } = await readingMachine()
+
+      // A whole archive under a name that is not its hash, which reads as one
+      const misnamed = 'base-abcdef0123456789.json.gz'
+      writeFileSync(kept(misnamed), gzipSync(writeArchive({ ...HEADER_Z, cut: {}, sections: { profiles: [MAIN_PROFILE] } })))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+      await a.keeper.tick()
+
+      expect(reads(misnamed)).toBe(1)
+    })
+
+    it('reads a file that is not an archive again only once it has changed', async () => {
+      mkdirSync(keptFolder())
+      const { a, reads } = await readingMachine()
+
+      // Half a delivery: the sync tool brings the rest later
+      const half = 'base-1111111111111111.json.gz'
+      writeFileSync(kept(half), gzipSync('an archive').subarray(0, 8))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+      expect(reads(half)).toBe(1)
+
+      writeFileSync(kept(half), gzipSync(writeArchive({ ...HEADER_Z, cut: {}, sections: { profiles: [MAIN_PROFILE] } })))
+      await a.keeper.tick()
+
+      expect(reads(half)).toBe(2)
+    })
+
+    it('reads an archive again after a read of it failed, which says nothing about what is in it', async () => {
+      mkdirSync(keptFolder())
+
+      // It carries a channel nothing here has, so that taking it in shows
+      const text = writeArchive({
+        ...HEADER_Z,
+        cut: {},
+        stateTimes: { 'channels/UCsynthetic': { at: Date.now(), by: 'installation-z' } },
+        sections: { channels: [{ _id: 'UCsynthetic', name: 'A synthetic channel' }] },
+      })
+      const file = baseFileName(hashOf(text))
+      writeFileSync(kept(file), gzipSync(text))
+
+      // The folder answers that one read with an error, and the file itself
+      // neither grows nor is touched
+      let locked = true
+      const fileSystem = {
+        ...fs,
+        readFile: (name, ...rest) => locked && path.basename(name) === file
+          ? Promise.reject(Object.assign(new Error('permission denied'), { code: 'EACCES' }))
+          : fs.readFile(name, ...rest),
+      }
+
+      const a = await machine('a', { fileSystem })
+      saveKeeperState(a, { archive: hashOf(archiveText(writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': 9 }))) })
+
+      await a.keeper.start()
+      expect(await a.datastores.channels.countAsync({})).toBe(0)
+
+      locked = false
+      await a.keeper.tick()
+
+      expect((await a.datastores.channels.findAsync({})).map(record => record._id)).toEqual(['UCsynthetic'])
+    })
+
+    it('forgets an archive it has read once the folder no longer has it', async () => {
+      mkdirSync(keptFolder())
+      const { a } = await readingMachine()
+
+      const other = writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': 7 })
+      await a.keeper.start()
+      expect(stateOf(a).taken).toEqual([hashOf(archiveText(other))])
+
+      rmSync(kept(other))
+      await a.keeper.tick()
+
+      expect(stateOf(a).taken).toEqual([])
     })
   })
 

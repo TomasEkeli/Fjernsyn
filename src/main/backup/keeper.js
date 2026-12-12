@@ -48,8 +48,10 @@ export const FOREIGN_TEMP_MS = 24 * 60 * 60_000
 export const KEEP_MS = 7 * 24 * 60 * 60_000
 export const LOG_CAP_BYTES = 1024 * 1024
 
-/** Archives remembered as read. Nothing in the folder outlives seven days. */
-export const TAKEN_ARCHIVES_KEPT = 20
+/** Superseded archives the folder keeps, past which the oldest go */
+export const ARCHIVES_KEPT = 3
+/** No archive is removed before this, however many newer ones have passed it */
+export const ARCHIVE_FLOOR_MS = 24 * 60 * 60_000
 export const AHEAD_MS = 5 * 60_000
 const RENAME_TRIES = 5
 const RENAME_RETRY_MS = 200
@@ -82,6 +84,8 @@ const gunzip = promisify(gunzipCallback)
  * @typedef {object} KeeperState
  * @property {string | null} folder the folder the rest was about
  * @property {string | null} archive the hash of the archive the state file is a delta against
+ * @property {string[]} taken the hashes of the other archives this machine has read, every one the folder still has
+ * @property {Record<string, { size: number, mtimeMs: number }>} misnamed the base files whose name did not name what was in them, as they were when read
  * @property {number} segment this machine's current log segment, a new one at each archive
  * @property {number} seq the last sequence number this machine gave an event of its own
  * @property {Record<string, import('../../renderer/helpers/intentLog').Ranges>} applied the sequence numbers taken from each machine, this one included
@@ -360,7 +364,26 @@ export function createKeeper({
 
   /** @param {string | null} folder */
   function emptyState(folder) {
-    return { folder, archive: null, taken: [], claimsMadeHonest: false, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
+    return { folder, archive: null, taken: [], misnamed: {}, claimsMadeHonest: false, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
+  }
+
+  /**
+   * The marks of the base files whose name did not name what was in them, as
+   * a state file written by an earlier run left them
+   * @param {unknown} read
+   */
+  function readMarks(read) {
+    if (read === null || typeof read !== 'object') { return {} }
+
+    const marks = {}
+
+    for (const [name, mark] of Object.entries(read)) {
+      if (isBaseFileName(name) && Number.isFinite(mark?.size) && Number.isFinite(mark?.mtimeMs)) {
+        marks[name] = { size: mark.size, mtimeMs: mark.mtimeMs }
+      }
+    }
+
+    return marks
   }
 
   /**
@@ -398,7 +421,8 @@ export function createKeeper({
       return {
         folder: typeof read?.folder === 'string' ? read.folder : null,
         archive: typeof read?.archive === 'string' && SHA256_HEX.test(read.archive) ? read.archive : null,
-        taken: Array.isArray(read?.taken) ? read.taken.filter(hash => typeof hash === 'string' && SHA256_HEX.test(hash)) : [],
+        taken: Array.isArray(read?.taken) ? [...new Set(read.taken.filter(hash => typeof hash === 'string' && SHA256_HEX.test(hash)))] : [],
+        misnamed: readMarks(read?.misnamed ?? null),
         claimsMadeHonest: read?.claimsMadeHonest === true,
         segment: whole('segment', 0),
         seq: whole('seq', 0),
@@ -542,6 +566,31 @@ export function createKeeper({
   }
 
   /**
+   * What a file is from outside, for telling whether it is the same file
+   * @param {string} file
+   * @returns {Promise<{ size: number, mtimeMs: number } | null>} null when it cannot be read
+   */
+  async function markOf(file) {
+    try {
+      const { size, mtimeMs } = await fileSystem.stat(file)
+      return { size, mtimeMs }
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * @param {string} name
+   * @param {{ size: number, mtimeMs: number } | null} mark
+   */
+  function rememberMisnamed(name, mark) {
+    // Without a mark there is nothing to tell a change by, so it is read again
+    if (mark === null) { return }
+
+    state.misnamed = { ...state.misnamed, [name]: mark }
+  }
+
+  /**
    * @param {string} file
    * @returns {Promise<number>} 0 when it is not there
    */
@@ -590,10 +639,24 @@ export function createKeeper({
   }
 
   /**
-   * An archive that is not the current one, and a segment of this machine's
-   * own that it has closed, once either is more than seven days old. Another
-   * machine may be a week behind, or its delivery may be, and it reads what
-   * is there. No other machine's files are touched.
+   * A superseded archive once three newer ones have passed it and it is more
+   * than a day old, and a segment of this machine's own that it has closed,
+   * once it is more than seven days old. No other machine's files are
+   * touched. One readdir and a stat each: nothing here opens a file.
+   *
+   * This is deliberately aggressive, and it has a known price. A machine away
+   * for more than a day can come back to find the archive its state file
+   * names gone, three superseded ones being all that survive, and with it the
+   * folded claims that were the only defence of every record it had gone
+   * quiet about. It then takes another machine's older values. Watch progress
+   * is the mild case: the record says when it was watched, so a fold can
+   * work a time out again. A setting or a profile names no time at all
+   * (`CHANGED_AT_FIELDS`), so nothing can, and whatever the folder says last
+   * is what that machine ends on.
+   *
+   * Tomas has taken that trade: an archive is 14 MB, a folder that mints one
+   * every two minutes is what made the app slow to start. Do not tighten this
+   * back without asking him.
    * @param {string} folder
    */
   async function removeOldFiles(folder) {
@@ -606,22 +669,60 @@ export function createKeeper({
 
     const current = state.archive === null ? null : baseFileName(state.archive)
 
+    /** @type {{ name: string, mtimeMs: number }[]} */
+    const superseded = []
+    /** @type {string[]} */
+    const closed = []
+
     for (const name of names) {
       const segment = parseSegmentName(name)
-      const ownClosed = segment !== null && segment.installationId === installationId && segment.index < state.segment
-      const superseded = isBaseFileName(name) && name !== current
 
-      if (!ownClosed && !superseded) { continue }
+      if (segment !== null && segment.installationId === installationId && segment.index < state.segment) {
+        closed.push(name)
+        continue
+      }
 
+      if (!isBaseFileName(name) || name === current) { continue }
+
+      // As the oldest there is, so that archives whose age cannot be read
+      // still leave the folder
+      let mtimeMs = 0
       try {
-        const { mtimeMs } = await fileSystem.stat(path.join(folder, name))
-        if (now() - mtimeMs <= KEEP_MS) { continue }
+        mtimeMs = (await fileSystem.stat(path.join(folder, name))).mtimeMs
+      } catch (error) {
+        log(`could not read the age of ${name}: ${errorText(error)}`)
+      }
 
+      superseded.push({ name, mtimeMs })
+    }
+
+    const remove = async (name, why) => {
+      try {
         await fileSystem.rm(path.join(folder, name), { force: true })
-        log(`removed ${name}, more than seven days old`)
+        log(`removed ${name}, ${why}`)
       } catch (error) {
         log(`could not remove ${name}: ${errorText(error)}`)
       }
+    }
+
+    superseded.sort((one, other) => other.mtimeMs - one.mtimeMs)
+
+    for (const { name, mtimeMs } of superseded.slice(ARCHIVES_KEPT)) {
+      if (now() - mtimeMs <= ARCHIVE_FLOOR_MS) { continue }
+
+      await remove(name, `${ARCHIVES_KEPT} newer archives are kept`)
+    }
+
+    for (const name of closed) {
+      try {
+        const { mtimeMs } = await fileSystem.stat(path.join(folder, name))
+        if (now() - mtimeMs <= KEEP_MS) { continue }
+      } catch (error) {
+        log(`could not read the age of ${name}: ${errorText(error)}`)
+        continue
+      }
+
+      await remove(name, 'more than seven days old')
     }
   }
 
@@ -648,9 +749,8 @@ export function createKeeper({
         : records
     }
 
-    // The sources without this machine's refresh times, and no share of
-    // HackerTube's, which the bundle rebuilds, or of a source not followed
-    return { ...sections, ...communitiesBackupSections(sections.communitySources, sections.communityShares) }
+    // The sources without this machine's refresh times
+    return { ...sections, ...communitiesBackupSections(sections.communitySources) }
   }
 
   // #endregion collecting
@@ -1330,12 +1430,8 @@ export function createKeeper({
     const merged = mergeStateRecords(files, await foldedStateTimes(folder))
     const byNewest = new Map(Object.entries(merged).map(([key, record]) => [key, fieldsText(record.fields)]))
 
-    // The sources as the events have just left them, so that a share of one
-    // unfollowed in this very tick is dropped against the list they made
-    const sections = await collect()
-
     for (const settle of Object.values(SETTLED_BY_RULE)) {
-      settle(merged, { files, sections })
+      settle(merged, { files })
     }
 
     /** @type {Map<string, string[]>} */
@@ -1608,6 +1704,11 @@ export function createKeeper({
    * Which archive holds the most is no guide: an all-state folder has an empty
    * cut in every one. So each is read once and remembered.
    *
+   * A file that does not read as the archive its name says is remembered by
+   * its size and the time it was changed, and read again only when one of
+   * them has moved. Half a delivery reads as no archive at all, and the rest
+   * of it arriving is what says to look again.
+   *
    * @param {string} folder
    * @returns {Promise<string[]>} the sections whose records moved
    */
@@ -1624,16 +1725,39 @@ export function createKeeper({
     // An archive is named by its hash, so what is read is known without
     // opening it. Otherwise this gunzips the whole folder every tick
     const read = new Set([state.archive, ...state.taken].map(baseFileName))
+    const inFolder = new Set(names.filter(name => isBaseFileName(name)).sort())
     const moved = new Set()
 
-    for (const name of names.sort()) {
-      if (!isBaseFileName(name) || read.has(name)) { continue }
+    /** @type {import('../../renderer/helpers/keptBackup').StateTimes | null} */
+    let folded = null
+
+    for (const name of inFolder) {
+      if (read.has(name)) { continue }
+
+      // Taken before the read, so that a file growing under it is read again
+      const mark = await markOf(path.join(folder, name))
+      const seen = state.misnamed[name]
+
+      if (seen !== undefined && mark !== null && seen.size === mark.size && seen.mtimeMs === mark.mtimeMs) { continue }
+
+      let packed
+      try {
+        packed = await fileSystem.readFile(path.join(folder, name))
+      } catch (error) {
+        // A read that fails says nothing about what is in the file, so this
+        // one is not marked: a folder briefly unreachable would otherwise
+        // leave a whole archive unread for as long as it sits unchanged
+        log(`archive ${name} could not be read (${errorText(error)})`)
+        continue
+      }
 
       let text
       try {
-        text = (await gunzip(await fileSystem.readFile(path.join(folder, name)))).toString('utf8')
+        text = (await gunzip(packed)).toString('utf8')
       } catch (error) {
-        log(`archive ${name} could not be read (${errorText(error)})`)
+        log(`archive ${name} does not unpack (${errorText(error)})`)
+        rememberMisnamed(name, mark)
+        await saveMemory()
         continue
       }
 
@@ -1641,10 +1765,40 @@ export function createKeeper({
       const hash = sha256(text)
 
       if (header.ok && hash !== state.archive && !state.taken.includes(hash)) {
-        for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes })) { moved.add(section) }
+        // Read at the first archive worth taking in, so a pass over a folder
+        // that offers nothing opens no file. The write caches the current
+        // archive, so this usually costs nothing; one that has gone from the
+        // folder is not cached and is tried again on every pass until the
+        // next write mints a fresh one
+        folded ??= await foldedStateTimes(folder)
+
+        for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes }, folded)) { moved.add(section) }
       }
 
-      state.taken = [...state.taken, hash].slice(-TAKEN_ARCHIVES_KEPT)
+      if (!state.taken.includes(hash)) {
+        state.taken = [...state.taken, hash]
+      }
+
+      // A hash is remembered under the name an archive of that content has.
+      // A file under another name would be forgotten with the next prune and
+      // gunzipped again every pass, so its own name is what remembers it
+      if (baseFileName(hash) !== name) {
+        rememberMisnamed(name, mark)
+      }
+
+      await saveMemory()
+    }
+
+    // Every archive in the folder, not the last few: a set the folder could
+    // outgrow left the surplus unremembered and read again on every pass, for
+    // ever. The folder bounds it instead, an archive that has gone being one
+    // this machine can never be offered again
+    const remembered = state.taken.filter(hash => inFolder.has(baseFileName(hash)))
+    const marks = Object.fromEntries(Object.entries(state.misnamed).filter(([name]) => inFolder.has(name)))
+
+    if (remembered.length !== state.taken.length || Object.keys(marks).length !== Object.keys(state.misnamed).length) {
+      state.taken = remembered
+      state.misnamed = marks
       await saveMemory()
     }
 
@@ -1652,11 +1806,44 @@ export function createKeeper({
   }
 
   /**
+   * The claim this machine argues an incoming archive down with: what it last
+   * published, and only where it has published nothing for that key, what its
+   * current archive folded.
+   *
+   * A rebase publishes nothing and leaves the claims it was holding in the
+   * new archive's folded times. Without those, every record is unclaimed in
+   * the window after a rebase and any archive still in the folder, however
+   * stale, writes its value over this machine's.
+   *
+   * A published claim is never weighed against the folded one, and is never
+   * this machine's unless it published it. The fold takes the best time
+   * anyone has stated, this machine's state file and every other machine's,
+   * so a claim in it can name a machine whose value never reached these
+   * datastores, and weighing the two would let that name win a tie-break
+   * against an archive carrying the real value. Nothing is lost by leaving
+   * the fold out here: `stateChangesSince` re-enters a key only once its
+   * value differs from the archive, so a key published since the rebase has
+   * moved since the fold was taken, and the fold cannot hold a newer claim
+   * for it.
+   *
+   * @param {string} key
+   * @param {import('../../renderer/helpers/keptBackup').StateTimes} folded
+   * @returns {{ at: number, by: string } | null}
+   */
+  function strongestClaim(key, folded) {
+    const mine = published[key]
+    if (mine !== undefined) { return { at: mine.at, by: installationId } }
+
+    return folded[key] ?? null
+  }
+
+  /**
    * One archive's folded state onto this machine's records
    * @param {{ hash: string, text: string, stateTimes: import('../../renderer/helpers/keptBackup').StateTimes }} archive
+   * @param {import('../../renderer/helpers/keptBackup').StateTimes} defended what the current archive folded
    * @returns {Promise<string[]>} the sections whose records moved
    */
-  async function takeInOneArchive(archive) {
+  async function takeInOneArchive(archive, defended) {
     const theirs = JSON.parse(archive.text)?.sections
     if (theirs === null || typeof theirs !== 'object') { return [] }
 
@@ -1681,8 +1868,8 @@ export function createKeeper({
         const folded = archive.stateTimes[key]
         if (folded === undefined) { continue }
 
-        const mine = published[key]
-        if (mine !== undefined && (mine.at > folded.at || (mine.at === folded.at && installationId > folded.by))) { continue }
+        const mine = strongestClaim(key, defended)
+        if (mine !== null && (mine.at > folded.at || (mine.at === folded.at && mine.by > folded.by))) { continue }
 
         const held = here.get(key)
         const { state: fields } = splitFields(section, record)

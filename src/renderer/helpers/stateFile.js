@@ -57,7 +57,6 @@ export const CHANGED_AT_FIELDS = Object.freeze({
   playlists: Object.freeze(['createdAt', 'lastPlayedAt', 'lastUpdatedAt']),
   searchHistory: Object.freeze(['lastUpdatedAt']),
   aiVerdicts: Object.freeze(['checkedAt']),
-  communityShares: Object.freeze(['seenAt', 'sharedAt']),
 })
 
 /**
@@ -85,8 +84,6 @@ export function recordChangedAt(section, record, notAfter) {
 
 const STARTER_SOURCES_OFFERED = 'communitiesStarterSourcesOffered'
 const OFFERED_KEY = `settings/${STARTER_SOURCES_OFFERED}`
-const SOURCE_PREFIX = 'communitySources/'
-const SHARE_PREFIX = 'communityShares/'
 
 /**
  * @param {unknown} value
@@ -231,7 +228,7 @@ export function stateChangesSince(section, records, archived, at, published = {}
  * every machine's list together. It only grows, so no starter is offered
  * again over the unfollows of a machine whose sources arrive here.
  * @param {Record<string, MergedRecord>} merged
- * @param {{ files: StateFileOf[], sections: Record<string, Record<string, any>[]> }} sides
+ * @param {{ files: StateFileOf[] }} sides
  */
 function unionStarterSourcesOffered(merged, { files }) {
   const held = merged[OFFERED_KEY]
@@ -244,38 +241,14 @@ function unionStarterSourcesOffered(merged, { files }) {
 }
 
 /**
- * The shares of a source nothing follows, left out: one machine unfollowed it
- * while another changed one of its shares, and that change must not bring
- * back a share of nothing, which no unfollow would ever remove.
- * @param {Record<string, MergedRecord>} merged
- * @param {{ files: StateFileOf[], sections: Record<string, Record<string, any>[]> }} sides
- */
-function dropUnfollowedShares(merged, { sections }) {
-  const followed = new Set((sections?.communitySources ?? []).map(source => source._id))
-
-  for (const key of Object.keys(merged)) {
-    if (key.startsWith(SOURCE_PREFIX)) {
-      followed.add(key.slice(SOURCE_PREFIX.length))
-    }
-  }
-
-  for (const [key, record] of Object.entries(merged)) {
-    if (key.startsWith(SHARE_PREFIX) && !followed.has(record.fields?.sourceId)) {
-      delete merged[key]
-    }
-  }
-}
-
-/**
  * The state records the newest `at` does not settle, by the section they
  * belong to. Each takes the merged records and changes them in place, after
  * `mergeStateRecords` and before anything is written to a datastore.
  *
- * Both are fixes found the hard way in the record merge, carried over whole.
+ * A fix found the hard way in the record merge, carried over whole.
  *
- * @type {Record<string, (merged: Record<string, MergedRecord>, sides: { files: StateFileOf[], sections: Record<string, Record<string, any>[]> }) => void>}
+ * @type {Record<string, (merged: Record<string, MergedRecord>, sides: { files: StateFileOf[] }) => void>}
  */
 export const SETTLED_BY_RULE = Object.freeze({
   settings: unionStarterSourcesOffered,
-  communityShares: dropUnfollowedShares,
 })
