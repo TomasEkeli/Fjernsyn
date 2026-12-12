@@ -66,7 +66,20 @@ export function isRestorableSetting(id, value) {
 
 /**
  * @typedef {import('@seald-io/nedb').default} Datastore
- * @typedef {Record<'settings' | 'profiles' | 'playlists' | 'history' | 'searchHistory' | 'channels' | 'aiVerdicts' | 'later' | 'communitySources', Datastore>} Datastores
+ */
+
+/**
+ * Every datastore the app has, which is what `keeperIpc` hands over: the
+ * module itself. A restore writes the backup's own sections and leaves the
+ * rest, the community shares among them, where they are.
+ *
+ * @typedef {Record<
+ *   'settings' | 'profiles' | 'playlists' | 'history' | 'searchHistory' |
+ *   'subscriptionCache' | 'channels' | 'aiVerdicts' | 'later' |
+ *   'communitySources' | 'communityShares' | 'communityVideos' |
+ *   'communitySourceData',
+ *   Datastore
+ * >} Datastores
  */
 
 /**

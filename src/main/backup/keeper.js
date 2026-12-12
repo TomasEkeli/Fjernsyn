@@ -645,13 +645,18 @@ export function createKeeper({
    * touched. One readdir and a stat each: nothing here opens a file.
    *
    * This is deliberately aggressive, and it has a known price. A machine away
-   * for more than a day comes back to find the archive its state file names
-   * gone, and with it the folded claims that were the only defence of every
-   * record it had gone quiet about. It then takes the other machine's older
-   * values, so some videos read as less watched than they were. Tomas has
-   * taken that trade: an archive is 14 MB, a folder that mints one every two
-   * minutes is what made the app slow to start, and the data at stake is
-   * watch progress. Do not tighten this back without asking him.
+   * for more than a day can come back to find the archive its state file
+   * names gone, three superseded ones being all that survive, and with it the
+   * folded claims that were the only defence of every record it had gone
+   * quiet about. It then takes another machine's older values. Watch progress
+   * is the mild case: the record says when it was watched, so a fold can
+   * work a time out again. A setting or a profile names no time at all
+   * (`CHANGED_AT_FIELDS`), so nothing can, and whatever the folder says last
+   * is what that machine ends on.
+   *
+   * Tomas has taken that trade: an archive is 14 MB, a folder that mints one
+   * every two minutes is what made the app slow to start. Do not tighten this
+   * back without asking him.
    * @param {string} folder
    */
   async function removeOldFiles(folder) {
@@ -1761,8 +1766,10 @@ export function createKeeper({
 
       if (header.ok && hash !== state.archive && !state.taken.includes(hash)) {
         // Read at the first archive worth taking in, so a pass over a folder
-        // that offers nothing opens no file. The current archive is cached
-        // from the last write, so this costs nothing after the first read
+        // that offers nothing opens no file. The write caches the current
+        // archive, so this usually costs nothing; one that has gone from the
+        // folder is not cached and is tried again on every pass until the
+        // next write mints a fresh one
         folded ??= await foldedStateTimes(folder)
 
         for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes }, folded)) { moved.add(section) }
@@ -1799,25 +1806,35 @@ export function createKeeper({
   }
 
   /**
-   * The strongest claim this machine has for a key: what it last published,
-   * or what its current archive folded, whichever is newer.
+   * The claim this machine argues an incoming archive down with: what it last
+   * published, and only where it has published nothing for that key, what its
+   * current archive folded.
    *
    * A rebase publishes nothing and leaves the claims it was holding in the
    * new archive's folded times. Without those, every record is unclaimed in
    * the window after a rebase and any archive still in the folder, however
    * stale, writes its value over this machine's.
    *
+   * A published claim is never weighed against the folded one, and is never
+   * this machine's unless it published it. The fold takes the best time
+   * anyone has stated, this machine's state file and every other machine's,
+   * so a claim in it can name a machine whose value never reached these
+   * datastores, and weighing the two would let that name win a tie-break
+   * against an archive carrying the real value. Nothing is lost by leaving
+   * the fold out here: `stateChangesSince` re-enters a key only once its
+   * value differs from the archive, so a key published since the rebase has
+   * moved since the fold was taken, and the fold cannot hold a newer claim
+   * for it.
+   *
    * @param {string} key
    * @param {import('../../renderer/helpers/keptBackup').StateTimes} folded
    * @returns {{ at: number, by: string } | null}
    */
   function strongestClaim(key, folded) {
-    const mine = published[key] === undefined ? null : { at: published[key].at, by: installationId }
-    const held = folded[key] ?? null
+    const mine = published[key]
+    if (mine !== undefined) { return { at: mine.at, by: installationId } }
 
-    if (mine === null || held === null) { return mine ?? held }
-
-    return held.at > mine.at || (held.at === mine.at && held.by > mine.by) ? held : mine
+    return folded[key] ?? null
   }
 
   /**

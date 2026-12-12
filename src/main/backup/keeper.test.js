@@ -1659,7 +1659,7 @@ describe('the keeper', () => {
       expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 5 })
     })
 
-    it('does not republish a setting an older archive offers it, so the other machine\'s newer change stands', async () => {
+    it('keeps the setting the other machine changed later, when an older archive offers the one it already holds', async () => {
       mkdirSync(keptFolder())
 
       const live = { _id: 'showSubscriptionsLive', value: true }
@@ -1689,6 +1689,34 @@ describe('the keeper', () => {
       await a.keeper.tick()
 
       expect((await settingsOf(a)).showSubscriptionsLive).toBe(false)
+    })
+
+    it('takes in an archive the claim it published argues with, whatever machine the fold names', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const watched = { _id: 'aaaaaaaaaaa', ...historyEntry('aaaaaaaaaaa', 1764160000000), watchProgress: 50 }
+      await a.datastores.history.insertAsync(watched)
+
+      // The fold names a machine whose value never reached these datastores,
+      // which the state files alone are enough to put there
+      const claimedAt = Date.now() - HOUR_MS
+      rebasedOnto(a, 'a', { history: [{ ...watched, watchProgress: 10 }], profiles: [MAIN_PROFILE] }, { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-z' } })
+
+      writeFileSync(ownState('a'), writeStateFile({
+        archive: stateOf(a).archive,
+        records: { 'history/aaaaaaaaaaa': { at: claimedAt, fields: watched } },
+      }))
+
+      writeForeignArchive(
+        { history: [{ ...watched, watchProgress: 90 }] },
+        { 'installation-z': 4 },
+        { 'history/aaaaaaaaaaa': { at: claimedAt, by: 'installation-y' } },
+      )
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 90 })
     })
 
     it('reads each of more than twenty archives once, however many passes it makes', async () => {
