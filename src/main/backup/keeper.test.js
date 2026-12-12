@@ -46,7 +46,8 @@ const DATASTORE_FILES = {
 
 const MAIN_PROFILE = { _id: 'allChannels', name: 'All Channels', bgColor: '#000000', textColor: '#FFFFFF', subscriptions: [] }
 
-const DAY_MS = 24 * 60 * 60_000
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
 
 let root
 
@@ -447,20 +448,29 @@ describe('the keeper', () => {
       expect(existsSync(ownSegment('a', 2))).toBe(false)
     })
 
-    it('keeps a closed segment and a superseded archive until they are seven days old, and the current ones however old', async () => {
-      mkdirSync(keptFolder())
-      const a = await machine('a')
-
-      // The archive this machine's state file is a delta against, old enough
-      // to go were it not the current one
+    /**
+     * The folder with this machine's current archive in it, superseded
+     * archives at the ages given, and the keeper's memory naming the current
+     * one. Returns the current archive's file name.
+     */
+    function archivesAged(m, ages) {
       const text = writeArchive({ ...HEADER_Z, cut: { 'installation-z': 4 }, sections: { profiles: [MAIN_PROFILE] } })
       const current = baseFileName(hashOf(text))
       writeFileSync(kept(current), gzipSync(text))
+      saveKeeperState(m, { archive: hashOf(text), segment: 3, seq: 5 })
 
-      mkdirSync(backupsOf(a), { recursive: true })
-      writeFileSync(path.join(backupsOf(a), 'keeper-state.json'), JSON.stringify({
-        folder: keptFolder(), archive: hashOf(text), segment: 3, seq: 5, applied: {}, contentHash: null, stateBytes: 0,
-      }))
+      for (const [name, age] of Object.entries(ages)) {
+        if (name !== current) { writeFileSync(kept(name), 'synthetic\n') }
+        ageFile(kept(name), age)
+      }
+
+      return current
+    }
+
+    it('keeps a closed segment until it is seven days old, and the current archive however old', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const current = archivesAged(a, {})
 
       const old = {
         [current]: 8 * DAY_MS,
@@ -468,8 +478,6 @@ describe('the keeper', () => {
         [segmentName('installation-a', 1)]: 6 * DAY_MS,
         [segmentName('installation-a', 3)]: 8 * DAY_MS,
         [segmentName('installation-z', 0)]: 8 * DAY_MS,
-        'base-1111111111111111.json.gz': 8 * DAY_MS,
-        'base-2222222222222222.json.gz': 6 * DAY_MS,
       }
       for (const [name, age] of Object.entries(old)) {
         if (name !== current) { writeFileSync(kept(name), 'synthetic\n') }
@@ -481,11 +489,55 @@ describe('the keeper', () => {
 
       expect(readdirSync(keptFolder()).sort()).toEqual([
         current,
-        'base-2222222222222222.json.gz',
         segmentName('installation-a', 1),
         segmentName('installation-a', 3),
         segmentName('installation-z', 0),
         'state-installation-a.json',
+      ].sort())
+    })
+
+    it('keeps the current archive and the three newest superseded ones, deleting the rest whatever their age', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const current = archivesAged(a, {
+        'base-2222222222222222.json.gz': 2 * DAY_MS,
+        'base-3333333333333333.json.gz': 3 * DAY_MS,
+        'base-4444444444444444.json.gz': 4 * DAY_MS,
+        'base-5555555555555555.json.gz': 5 * DAY_MS,
+        'base-6666666666666666.json.gz': 6 * DAY_MS,
+      })
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(archives()).toEqual([
+        current,
+        'base-2222222222222222.json.gz',
+        'base-3333333333333333.json.gz',
+        'base-4444444444444444.json.gz',
+      ].sort())
+    })
+
+    it('keeps an archive younger than a day that is over the count, and removes the older one beside it', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      const current = archivesAged(a, {
+        'base-1111111111111111.json.gz': 1 * HOUR_MS,
+        'base-2222222222222222.json.gz': 2 * HOUR_MS,
+        'base-3333333333333333.json.gz': 3 * HOUR_MS,
+        'base-4444444444444444.json.gz': 4 * HOUR_MS,
+        'base-5555555555555555.json.gz': 2 * DAY_MS,
+      })
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect(archives()).toEqual([
+        current,
+        'base-1111111111111111.json.gz',
+        'base-2222222222222222.json.gz',
+        'base-3333333333333333.json.gz',
+        'base-4444444444444444.json.gz',
       ].sort())
     })
 
@@ -1537,6 +1589,38 @@ describe('the keeper', () => {
 
       await a.keeper.tick()
       expect((await settingsOf(a)).showSubscriptionsLive).toBe(true)
+    })
+
+    it('reads each of more than twenty archives once, however many passes it makes', async () => {
+      mkdirSync(keptFolder())
+
+      const reads = []
+      const fileSystem = {
+        ...fs,
+        readFile: (file, ...rest) => {
+          if (isBaseFileName(path.basename(file))) { reads.push(path.basename(file)) }
+          return fs.readFile(file, ...rest)
+        },
+      }
+
+      // More archives than the taken set used to remember, all of them young
+      // enough that nothing prunes them between the two passes
+      const written = Array.from({ length: 25 }, (_, n) => writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': n + 1 }))
+
+      const a = await machine('a', { fileSystem })
+      saveKeeperState(a, { archive: hashOf(archiveText(written[0])) })
+
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      // The current archive is read by the write as well, so only the others
+      // say whether a pass went over the same ground twice
+      const counted = {}
+      for (const name of reads.filter(name => name !== written[0])) { counted[name] = (counted[name] ?? 0) + 1 }
+
+      expect(archives()).toHaveLength(25)
+      expect(Object.keys(counted).sort()).toEqual([...written.slice(1)].sort())
+      expect(Object.entries(counted).filter(([, times]) => times !== 1)).toEqual([])
     })
   })
 

@@ -48,8 +48,10 @@ export const FOREIGN_TEMP_MS = 24 * 60 * 60_000
 export const KEEP_MS = 7 * 24 * 60 * 60_000
 export const LOG_CAP_BYTES = 1024 * 1024
 
-/** Archives remembered as read. Nothing in the folder outlives seven days. */
-export const TAKEN_ARCHIVES_KEPT = 20
+/** Superseded archives the folder keeps, past which the oldest go */
+export const ARCHIVES_KEPT = 3
+/** No archive is removed before this, however many newer ones have passed it */
+export const ARCHIVE_FLOOR_MS = 24 * 60 * 60_000
 export const AHEAD_MS = 5 * 60_000
 const RENAME_TRIES = 5
 const RENAME_RETRY_MS = 200
@@ -82,6 +84,7 @@ const gunzip = promisify(gunzipCallback)
  * @typedef {object} KeeperState
  * @property {string | null} folder the folder the rest was about
  * @property {string | null} archive the hash of the archive the state file is a delta against
+ * @property {string[]} taken the hashes of the other archives this machine has read, every one the folder still has
  * @property {number} segment this machine's current log segment, a new one at each archive
  * @property {number} seq the last sequence number this machine gave an event of its own
  * @property {Record<string, import('../../renderer/helpers/intentLog').Ranges>} applied the sequence numbers taken from each machine, this one included
@@ -590,10 +593,15 @@ export function createKeeper({
   }
 
   /**
-   * An archive that is not the current one, and a segment of this machine's
-   * own that it has closed, once either is more than seven days old. Another
-   * machine may be a week behind, or its delivery may be, and it reads what
-   * is there. No other machine's files are touched.
+   * A superseded archive once three newer ones have passed it, and a segment
+   * of this machine's own that it has closed, once it is more than seven days
+   * old. No other machine's files are touched.
+   *
+   * Archives go by count rather than by age alone: each is about 14 MB, and a
+   * folder that mints one every few minutes reached hundreds of them while
+   * every one was still inside the week. The day's floor is what a machine
+   * that has been off gets: it reads the archive its own state file names,
+   * and that one is still there.
    * @param {string} folder
    */
   async function removeOldFiles(folder) {
@@ -606,22 +614,55 @@ export function createKeeper({
 
     const current = state.archive === null ? null : baseFileName(state.archive)
 
+    /** @type {{ name: string, mtimeMs: number }[]} */
+    const superseded = []
+    /** @type {string[]} */
+    const closed = []
+
     for (const name of names) {
       const segment = parseSegmentName(name)
-      const ownClosed = segment !== null && segment.installationId === installationId && segment.index < state.segment
-      const superseded = isBaseFileName(name) && name !== current
 
-      if (!ownClosed && !superseded) { continue }
+      if (segment !== null && segment.installationId === installationId && segment.index < state.segment) {
+        closed.push(name)
+        continue
+      }
+
+      if (!isBaseFileName(name) || name === current) { continue }
 
       try {
-        const { mtimeMs } = await fileSystem.stat(path.join(folder, name))
-        if (now() - mtimeMs <= KEEP_MS) { continue }
+        superseded.push({ name, mtimeMs: (await fileSystem.stat(path.join(folder, name))).mtimeMs })
+      } catch (error) {
+        log(`could not read the age of ${name}: ${errorText(error)}`)
+      }
+    }
 
+    const remove = async (name, why) => {
+      try {
         await fileSystem.rm(path.join(folder, name), { force: true })
-        log(`removed ${name}, more than seven days old`)
+        log(`removed ${name}, ${why}`)
       } catch (error) {
         log(`could not remove ${name}: ${errorText(error)}`)
       }
+    }
+
+    superseded.sort((one, other) => other.mtimeMs - one.mtimeMs)
+
+    for (const { name, mtimeMs } of superseded.slice(ARCHIVES_KEPT)) {
+      if (now() - mtimeMs <= ARCHIVE_FLOOR_MS) { continue }
+
+      await remove(name, `${ARCHIVES_KEPT} newer archives are kept`)
+    }
+
+    for (const name of closed) {
+      try {
+        const { mtimeMs } = await fileSystem.stat(path.join(folder, name))
+        if (now() - mtimeMs <= KEEP_MS) { continue }
+      } catch (error) {
+        log(`could not read the age of ${name}: ${errorText(error)}`)
+        continue
+      }
+
+      await remove(name, 'more than seven days old')
     }
   }
 
@@ -1624,10 +1665,11 @@ export function createKeeper({
     // An archive is named by its hash, so what is read is known without
     // opening it. Otherwise this gunzips the whole folder every tick
     const read = new Set([state.archive, ...state.taken].map(baseFileName))
+    const inFolder = new Set(names.filter(name => isBaseFileName(name)).sort())
     const moved = new Set()
 
-    for (const name of names.sort()) {
-      if (!isBaseFileName(name) || read.has(name)) { continue }
+    for (const name of inFolder) {
+      if (read.has(name)) { continue }
 
       let text
       try {
@@ -1644,7 +1686,18 @@ export function createKeeper({
         for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes })) { moved.add(section) }
       }
 
-      state.taken = [...state.taken, hash].slice(-TAKEN_ARCHIVES_KEPT)
+      state.taken = [...state.taken, hash]
+      await saveMemory()
+    }
+
+    // Every archive in the folder, not the last few: a set the folder could
+    // outgrow left the surplus unremembered and read again on every pass, for
+    // ever. The folder bounds it instead, an archive that has gone being one
+    // this machine can never be offered again
+    const remembered = state.taken.filter(hash => inFolder.has(baseFileName(hash)))
+
+    if (remembered.length !== state.taken.length) {
+      state.taken = remembered
       await saveMemory()
     }
 
