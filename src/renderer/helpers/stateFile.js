@@ -228,7 +228,7 @@ export function stateChangesSince(section, records, archived, at, published = {}
  * every machine's list together. It only grows, so no starter is offered
  * again over the unfollows of a machine whose sources arrive here.
  * @param {Record<string, MergedRecord>} merged
- * @param {{ files: StateFileOf[], sections: Record<string, Record<string, any>[]> }} sides
+ * @param {{ files: StateFileOf[] }} sides
  */
 function unionStarterSourcesOffered(merged, { files }) {
   const held = merged[OFFERED_KEY]
@@ -247,7 +247,7 @@ function unionStarterSourcesOffered(merged, { files }) {
  *
  * A fix found the hard way in the record merge, carried over whole.
  *
- * @type {Record<string, (merged: Record<string, MergedRecord>, sides: { files: StateFileOf[], sections: Record<string, Record<string, any>[]> }) => void>}
+ * @type {Record<string, (merged: Record<string, MergedRecord>, sides: { files: StateFileOf[] }) => void>}
  */
 export const SETTLED_BY_RULE = Object.freeze({
   settings: unionStarterSourcesOffered,

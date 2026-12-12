@@ -199,7 +199,7 @@ describe('the rules the newest value does not settle', () => {
     const merged = mergeStateRecords(files)
     expect(merged[OFFERED_KEY].fields.value).toEqual(['hackertube', 'lemmy:theirs@lemmy.example'])
 
-    SETTLED_BY_RULE.settings(merged, { files, sections: {} })
+    SETTLED_BY_RULE.settings(merged, { files })
 
     expect(merged[OFFERED_KEY]).toEqual({
       at: 40,

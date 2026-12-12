@@ -1425,12 +1425,8 @@ export function createKeeper({
     const merged = mergeStateRecords(files, await foldedStateTimes(folder))
     const byNewest = new Map(Object.entries(merged).map(([key, record]) => [key, fieldsText(record.fields)]))
 
-    // The sources as the events have just left them, so that a share of one
-    // unfollowed in this very tick is dropped against the list they made
-    const sections = await collect()
-
     for (const settle of Object.values(SETTLED_BY_RULE)) {
-      settle(merged, { files, sections })
+      settle(merged, { files })
     }
 
     /** @type {Map<string, string[]>} */
