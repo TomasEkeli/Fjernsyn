@@ -114,16 +114,13 @@ describe('loading again what the keeper changed', () => {
     expect(dispatch).not.toHaveBeenCalled()
   })
 
-  it('loads the communities once, whichever of their two sections changed', async () => {
-    for (const sections of [['communitySources'], ['communityShares'], ['communitySources', 'communityShares']]) {
-      const store = fakeStore()
-      wrapper?.unmount()
-      mountRefresh(store)
+  it('loads the communities when the followed sources changed', async () => {
+    const store = fakeStore()
+    mountRefresh(store)
 
-      await changed(sections)
+    await changed(['communitySources'])
 
-      expect(store.dispatched, sections.join()).toEqual(['grabCommunities'])
-    }
+    expect(store.dispatched).toEqual(['grabCommunities'])
   })
 
   it('loads only the sections named', async () => {

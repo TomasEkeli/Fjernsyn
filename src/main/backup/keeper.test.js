@@ -687,6 +687,22 @@ describe('the keeper', () => {
       expect(await logOf(a)).toMatch(/content unchanged/)
     })
 
+    it('leaves the community shares out of the archive, keeps the sources without this machine\'s fields, and does not wake for a share', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      await a.datastores.communitySources.insertAsync({ _id: 'followed', kind: 'lemmy', url: 'https://lemmy.example/c/followed', name: 'A followed source', followedAt: 1, checkedAt: 2, dataGenerated: '2026-12-12' })
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      const { sections } = JSON.parse(archiveText(archives()[0]))
+      expect(sections.communityShares).toBeUndefined()
+      expect(sections.communitySources).toEqual([{ _id: 'followed', kind: 'lemmy', url: 'https://lemmy.example/c/followed', name: 'A followed source', followedAt: 1 }])
+
+      // What a crawl does, every hour, with thousands of records
+      await a.datastores.communityShares.insertAsync({ _id: 'followed|aaaaaaaaaaa', sourceId: 'followed', videoId: 'aaaaaaaaaaa', seenAt: 3 })
+      expect(a.keeper.hasChanged()).toBe(false)
+    })
+
     it('says why it could not write and since when, tries again each tick, and clears it once it writes', async () => {
       // The folder is not there
       const a = await machine('a')
@@ -1455,7 +1471,7 @@ describe('the keeper', () => {
       expect(await a.datastores.history.findOneAsync({ _id: 'aaaaaaaaaaa' })).toMatchObject({ watchProgress: 60 })
     })
 
-    it('keeps the starter sources list as a union, and drops a share of a source nothing follows', async () => {
+    it('keeps the starter sources list as a union, and writes no share, whatever a state file claims', async () => {
       mkdirSync(keptFolder())
       const a = await machine('a', { settings: [{ _id: 'communitiesStarterSourcesOffered', value: ['starter-one'] }] })
       await a.datastores.communitySources.insertAsync({ _id: 'followed', name: 'A followed source' })
@@ -1480,9 +1496,10 @@ describe('the keeper', () => {
 
       expect((await settingsOf(a)).communitiesStarterSourcesOffered).toEqual(['starter-one', 'starter-three', 'starter-two'])
 
+      // Shares are no longer a section, so a key naming one settles nothing
       const shares = await a.datastores.communityShares.findAsync({})
       expect(Object.fromEntries(shares.map(({ _id, title }) => [_id, title]))).toEqual({
-        'share-of-followed': 'From the other machine',
+        'share-of-followed': 'As it was here',
         'share-of-gone': 'As it was here',
       })
     })

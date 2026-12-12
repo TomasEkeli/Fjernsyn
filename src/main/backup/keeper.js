@@ -744,9 +744,8 @@ export function createKeeper({
         : records
     }
 
-    // The sources without this machine's refresh times, and no share of
-    // HackerTube's, which the bundle rebuilds, or of a source not followed
-    return { ...sections, ...communitiesBackupSections(sections.communitySources, sections.communityShares) }
+    // The sources without this machine's refresh times
+    return { ...sections, ...communitiesBackupSections(sections.communitySources) }
   }
 
   // #endregion collecting

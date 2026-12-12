@@ -180,27 +180,18 @@ describe('mergeSections', () => {
   })
 })
 
-describe('mergeSections, the followed sources and their shares', () => {
+describe('mergeSections, the followed sources', () => {
   const SOURCE = { _id: 'lemmy:videos@lemmy.example', kind: 'lemmy', url: 'https://lemmy.example/c/videos', name: 'videos@lemmy.example', followedAt: 1 }
-  const share = (votes, seenAt) => ({ _id: `${SOURCE._id}|video000001`, sourceId: SOURCE._id, videoId: 'video000001', title: 'Synthetic', author: '', votes, why: null, sharedAt: 1, discussionUrl: null, seenAt })
   const OFFERED_ID = 'communitiesStarterSourcesOffered'
   const offered = value => ({ _id: OFFERED_ID, value })
   const EVERY = [...STARTER_SOURCE_IDS].sort()
   const ALL_OFFERED = offered(EVERY)
 
-  const ancestor = { settings: [ALL_OFFERED], communitySources: [SOURCE], communityShares: [share(3, 10)] }
-
-  it('decides a share both changed by when it was last seen in a feed', () => {
-    const theirs = { ...ancestor, communityShares: [share(9, 30)] }
-    const ours = { ...ancestor, communityShares: [share(5, 20)] }
-
-    expect(mergeSections({ ancestor, theirs, ours }).toApply).toEqual({ communityShares: { put: [share(9, 30)], remove: [] } })
-    expect(mergeSections({ ancestor, theirs: ours, ours: theirs }).toApply).toEqual({})
-  })
+  const ancestor = { settings: [ALL_OFFERED], communitySources: [SOURCE] }
 
   it('marks every starter offered when the folder brings a source, so none is followed over its unfollows', () => {
     const theirs = { ...ancestor, settings: [offered([])] }
-    const ours = { settings: [offered(['lemmy:mine@lemmy.example'])], communitySources: [], communityShares: [] }
+    const ours = { settings: [offered(['lemmy:mine@lemmy.example'])], communitySources: [] }
 
     const { merged, toApply } = mergeSections({ ancestor: null, theirs, ours })
 
@@ -211,7 +202,7 @@ describe('mergeSections, the followed sources and their shares', () => {
   })
 
   it('takes both sides\' lists of starters offered, whichever changed, so the list only grows', () => {
-    const base = { settings: [offered(['a'])], communitySources: [], communityShares: [] }
+    const base = { settings: [offered(['a'])], communitySources: [] }
     const theirs = { ...base, settings: [offered(['a', 'b'])] }
     const ours = { ...base, settings: [offered(['a', 'c'])] }
 
@@ -229,22 +220,11 @@ describe('mergeSections, the followed sources and their shares', () => {
   })
 
   it('leaves the list as it is when the folder follows nothing, or it has every starter already', () => {
-    const followsNothing = mergeSections({ ancestor: null, theirs: { settings: [offered([])], communitySources: [], communityShares: [] }, ours: { settings: [offered([])] } })
+    const followsNothing = mergeSections({ ancestor: null, theirs: { settings: [offered([])], communitySources: [] }, ours: { settings: [offered([])] } })
     expect(followsNothing.merged.settings).toEqual([offered([])])
     expect(followsNothing.toApply).toEqual({})
 
-    const setAlready = mergeSections({ ancestor, theirs: ancestor, ours: { ...ancestor, communityShares: [] } })
+    const setAlready = mergeSections({ ancestor, theirs: ancestor, ours: ancestor })
     expect(setAlready.toApply).toEqual({})
-  })
-
-  it('drops a share of a source the merge no longer follows, whichever side kept it', () => {
-    const theirs = { ...ancestor, communityShares: [share(9, 30)] }
-    const ours = { settings: [ALL_OFFERED], communitySources: [], communityShares: [] }
-
-    const { merged, toApply } = mergeSections({ ancestor, theirs, ours })
-
-    expect(merged.communitySources).toEqual([])
-    expect(merged.communityShares).toEqual([])
-    expect(toApply).toEqual({})
   })
 })

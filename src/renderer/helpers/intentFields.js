@@ -46,7 +46,6 @@ export const SECTION_FIELDS = Object.freeze({
   channels: STATE_ONLY,
   aiVerdicts: STATE_ONLY,
   communitySources: STATE_ONLY,
-  communityShares: STATE_ONLY,
 })
 
 /**

@@ -171,7 +171,7 @@ const { t } = useI18n()
  * @returns {Promise<{ installationId: string, sections: Record<string, object[]> }>}
  */
 async function collectBackup() {
-  const [profiles, history, playlists, later, searchHistory, storedSettings, channels, aiVerdicts, sources, shares] = await Promise.all([
+  const [profiles, history, playlists, later, searchHistory, storedSettings, channels, aiVerdicts, sources] = await Promise.all([
     DBProfileHandlers.find(),
     DBHistoryHandlers.find(),
     DBPlaylistHandlers.find(),
@@ -181,7 +181,6 @@ async function collectBackup() {
     DBChannelHandlers.find(),
     DBAiVerdictHandlers.find(),
     DBCommunityHandlers.findSources(),
-    DBCommunityHandlers.findShares(),
   ])
 
   const stored = new Map(storedSettings.map(({ _id, value }) => [_id, value]))
@@ -195,7 +194,7 @@ async function collectBackup() {
 
   return {
     installationId: storedInstallationId(storedSettings),
-    sections: { profiles, history, playlists, later, searchHistory, settings, channels, aiVerdicts, ...communitiesBackupSections(sources, shares) },
+    sections: { profiles, history, playlists, later, searchHistory, settings, channels, aiVerdicts, ...communitiesBackupSections(sources) },
   }
 }
 
@@ -431,7 +430,6 @@ const sectionLabels = computed(() => ({
   channels: t('Settings.Data Settings.Backup.Sections.Channels'),
   aiVerdicts: t('Settings.Data Settings.Backup.Sections.AI verdicts'),
   communitySources: t('Settings.Data Settings.Backup.Sections.Community sources'),
-  communityShares: t('Settings.Data Settings.Backup.Sections.Community shares'),
 }))
 
 /**

@@ -1,24 +1,21 @@
 /**
  * What of Communities goes into a backup (spec, "Backup"): the followed
- * sources and the shares, as two sections, `communitySources` and
- * `communityShares`, named as their datastores are, as the keeper finds a
- * section's datastore by its name.
+ * sources, as one section, `communitySources`, named as its datastore is, as
+ * the keeper finds a section's datastore by its name.
  *
  * A source goes without what belongs to this machine: when it was last
  * refreshed, tried and failed, which change every hour and would write a
  * sync file each time while telling another machine nothing true about its
  * own refresh, and the HackerTube export this installation's shares came
- * from. HackerTube's shares stay out, as the bundle and the update rebuild
- * them; so do the shares of a source no longer followed. Details and each
- * source's own data are never sections.
+ * from. The shares themselves stay out whoever shared them: a crawl rebuilds
+ * them, and they were nearly the whole of a 14 MB archive every two minutes.
+ * Details and each source's own data are never sections.
  *
  * Pure, importing only its siblings by their full names, so that main (the
  * keeper) uses it as the renderer does.
  */
 
-import { HACKERTUBE_SOURCE_ID } from './hackertube.js'
-
-/** @import { Share, Source } from './shares.js' */
+/** @import { Source } from './shares.js' */
 
 /** The fields of a source record that belong to the machine holding it */
 export const SOURCE_MACHINE_FIELDS = Object.freeze(['checkedAt', 'attemptedAt', 'failedAt', 'dataGenerated'])
@@ -61,16 +58,10 @@ export function withMachineFields(record, kept) {
 }
 
 /**
- * The two sections, from what the datastores hold
+ * The section, from what the datastore holds
  * @param {Record<string, any>[]} sources
- * @param {Record<string, any>[]} shares
- * @returns {{ communitySources: Record<string, any>[], communityShares: Record<string, any>[] }}
+ * @returns {{ communitySources: Record<string, any>[] }}
  */
-export function communitiesBackupSections(sources, shares) {
-  const followed = new Set(sources.map(source => source._id))
-
-  return {
-    communitySources: sources.map(backedUpSource),
-    communityShares: shares.filter(share => share.sourceId !== HACKERTUBE_SOURCE_ID && followed.has(share.sourceId)),
-  }
+export function communitiesBackupSections(sources) {
+  return { communitySources: sources.map(backedUpSource) }
 }

@@ -186,7 +186,7 @@ describe('restoreBackup', () => {
     }
   })
 
-  it('replaces the followed sources and their shares, HackerTube\'s included, and marks every starter offered, keeping those offered already', async () => {
+  it('replaces the followed sources, leaves the shares this machine crawled alone, and marks every starter offered, keeping those offered already', async () => {
     const datastores = await openDatastores()
     await populate(datastores)
     await datastores.communitySources.insertAsync([
@@ -200,16 +200,17 @@ describe('restoreBackup', () => {
     const { restore, relaunch } = setup(datastores)
 
     const communitySources = [{ _id: 'lemmy:new@lemmy.example', kind: 'lemmy', url: 'https://lemmy.example/c/new', name: 'new@lemmy.example', followedAt: 2 }]
-    const communityShares = [{ _id: 'lemmy:new@lemmy.example|newVideo001', sourceId: 'lemmy:new@lemmy.example', videoId: 'newVideo001', votes: 4, seenAt: 2 }]
     const result = await restore({
       safetyCopy: SAFETY_COPY,
-      sections: { settings: [{ _id: 'communitiesStarterSourcesOffered', value: ['lemmy:gone@lemmy.example'] }], communitySources, communityShares },
+      sections: { settings: [{ _id: 'communitiesStarterSourcesOffered', value: ['lemmy:gone@lemmy.example'] }], communitySources },
     })
 
     expect(result.ok).toBe(true)
     expect(relaunch).toHaveBeenCalledOnce()
     expect(await onDisk('communitySources')).toEqual(communitySources)
-    expect(await onDisk('communityShares')).toEqual(communityShares)
+    // Nothing backs the shares up, so nothing empties them: the next crawl
+    // of the restored sources fills the wall
+    expect((await onDisk('communityShares')).map(({ _id }) => _id)).toEqual(['hackertube|oldVideo001', 'lemmy:old@lemmy.example|oldVideo002'])
     expect(await onDisk('settings', { _id: 'communitiesStarterSourcesOffered' })).toEqual([
       { _id: 'communitiesStarterSourcesOffered', value: [...STARTER_SOURCE_IDS, 'lemmy:gone@lemmy.example'].sort() },
     ])

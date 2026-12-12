@@ -37,7 +37,6 @@ const TIME_FIELDS = {
   playlists: 'lastUpdatedAt',
   searchHistory: 'lastUpdatedAt',
   aiVerdicts: 'checkedAt',
-  communityShares: 'seenAt',
 }
 
 /**
@@ -180,38 +179,9 @@ export function mergeSections({ ancestor, theirs, ours }) {
     }
   }
 
-  if (merged.communityShares !== undefined) {
-    dropUnfollowedShares(merged, toApply)
-  }
-
   mergeStarterSourcesOffered(merged, toApply, { theirs, ours })
 
   return { merged, toApply, conflicts }
-}
-
-/**
- * The shares of a source the merged state does not follow, taken out of it
- * and out of what to apply: one side unfollowed it while the other changed
- * one of its shares, and the change must not bring back a share of nothing,
- * which no unfollow would ever remove
- * @param {Sections} merged
- * @param {Changes} toApply
- */
-function dropUnfollowedShares(merged, toApply) {
-  const followed = new Set((merged.communitySources ?? []).map(source => source._id))
-  const isFollowed = share => followed.has(share.sourceId)
-
-  merged.communityShares = merged.communityShares.filter(isFollowed)
-
-  const changes = toApply.communityShares
-  if (changes === undefined) { return }
-
-  const put = changes.put.filter(isFollowed)
-  if (put.length === 0 && changes.remove.length === 0) {
-    delete toApply.communityShares
-  } else {
-    toApply.communityShares = { put, remove: changes.remove }
-  }
 }
 
 /**
