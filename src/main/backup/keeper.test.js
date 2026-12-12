@@ -541,6 +541,63 @@ describe('the keeper', () => {
       ].sort())
     })
 
+    it('keeps an archive another machine\'s state file names, over the count and over a day old', async () => {
+      mkdirSync(keptFolder())
+
+      // A's claim on the setting, published and then folded into an archive
+      // of its own by a rebase, which empties its state file: the archive is
+      // the only place that claim is
+      const a = await machine('a', { settings: [{ _id: 'playNextVideo', value: true }] })
+      await a.keeper.start()
+      await a.keeper.tick()
+      const [first] = archives()
+
+      await a.datastores.settings.updateAsync({ _id: 'playNextVideo' }, { $set: { value: false } })
+      await a.keeper.tick()
+
+      await growPastTheThreshold(a)
+      await a.datastores.later.insertAsync({ _id: 'aaaaaaaaaaa', videoId: 'aaaaaaaaaaa', position: 1 })
+      await a.keeper.tick()
+
+      const pinned = baseFileName(stateOf(a).archive)
+      expect(stateInFolder('a').records).toEqual({})
+
+      // The one before it goes, so the second machine below meets the folder
+      // on the archive A's state file names and no other
+      rmSync(kept(first))
+
+      // Another machine's older word on the same setting, which only the
+      // archive's folded time beats
+      writeForeignState({ 'settings/playNextVideo': { at: Date.now() - 60_000, fields: { _id: 'playNextVideo', value: true } } })
+      await a.keeper.tick()
+      expect((await settingsOf(a)).playNextVideo).toBe(false)
+
+      // The second machine moves on to an archive of its own, so A's is
+      // superseded there, and three younger ones put it over the count
+      const b = await machine('b')
+      await b.keeper.start()
+      await growPastTheThreshold(b)
+      await b.datastores.later.insertAsync({ _id: 'bbbbbbbbbbb', videoId: 'bbbbbbbbbbb', position: 1 })
+      await b.keeper.tick()
+      expect(baseFileName(stateOf(b).archive)).not.toBe(pinned)
+
+      for (const name of ['base-aaaaaaaaaaaaaaa1.json.gz', 'base-aaaaaaaaaaaaaaa2.json.gz', 'base-aaaaaaaaaaaaaaa3.json.gz']) {
+        writeFileSync(kept(name), 'synthetic\n')
+      }
+      ageFile(kept(pinned), 2 * DAY_MS)
+
+      await b.datastores.later.insertAsync({ _id: 'bbbbbbbbbbb2', videoId: 'bbbbbbbbbbb2', position: 2 })
+      await b.keeper.tick()
+
+      expect(existsSync(kept(pinned))).toBe(true)
+
+      a.restart()
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      expect((await settingsOf(a)).playNextVideo).toBe(false)
+    })
+
     it('names in the archive\'s cut what it has folded in, of every machine', async () => {
       mkdirSync(keptFolder())
       const a = await machine('a')
@@ -1621,6 +1678,71 @@ describe('the keeper', () => {
       expect(archives()).toHaveLength(25)
       expect(Object.keys(counted).sort()).toEqual([...written.slice(1)].sort())
       expect(Object.entries(counted).filter(([, times]) => times !== 1)).toEqual([])
+    })
+
+    /** A keeper whose current archive is one of another machine's, counting the base files it reads */
+    async function readingMachine() {
+      const reads = []
+      const fileSystem = {
+        ...fs,
+        readFile: (file, ...rest) => {
+          if (isBaseFileName(path.basename(file))) { reads.push(path.basename(file)) }
+          return fs.readFile(file, ...rest)
+        },
+      }
+
+      const current = writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': 9 })
+      const a = await machine('a', { fileSystem })
+      saveKeeperState(a, { archive: hashOf(archiveText(current)) })
+
+      return { a, reads: name => reads.filter(read => read === name).length }
+    }
+
+    it('reads an archive whose name does not name its content once, not once a pass', async () => {
+      mkdirSync(keptFolder())
+      const { a, reads } = await readingMachine()
+
+      // A whole archive under a name that is not its hash, which reads as one
+      const misnamed = 'base-abcdef0123456789.json.gz'
+      writeFileSync(kept(misnamed), gzipSync(writeArchive({ ...HEADER_Z, cut: {}, sections: { profiles: [MAIN_PROFILE] } })))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+      await a.keeper.tick()
+
+      expect(reads(misnamed)).toBe(1)
+    })
+
+    it('reads a file that is not an archive again only once it has changed', async () => {
+      mkdirSync(keptFolder())
+      const { a, reads } = await readingMachine()
+
+      // Half a delivery: the sync tool brings the rest later
+      const half = 'base-1111111111111111.json.gz'
+      writeFileSync(kept(half), gzipSync('an archive').subarray(0, 8))
+
+      await a.keeper.start()
+      await a.keeper.tick()
+      expect(reads(half)).toBe(1)
+
+      writeFileSync(kept(half), gzipSync(writeArchive({ ...HEADER_Z, cut: {}, sections: { profiles: [MAIN_PROFILE] } })))
+      await a.keeper.tick()
+
+      expect(reads(half)).toBe(2)
+    })
+
+    it('forgets an archive it has read once the folder no longer has it', async () => {
+      mkdirSync(keptFolder())
+      const { a } = await readingMachine()
+
+      const other = writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': 7 })
+      await a.keeper.start()
+      expect(stateOf(a).taken).toEqual([hashOf(archiveText(other))])
+
+      rmSync(kept(other))
+      await a.keeper.tick()
+
+      expect(stateOf(a).taken).toEqual([])
     })
   })
 

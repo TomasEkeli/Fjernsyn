@@ -85,6 +85,7 @@ const gunzip = promisify(gunzipCallback)
  * @property {string | null} folder the folder the rest was about
  * @property {string | null} archive the hash of the archive the state file is a delta against
  * @property {string[]} taken the hashes of the other archives this machine has read, every one the folder still has
+ * @property {Record<string, { size: number, mtimeMs: number }>} misnamed the base files whose name did not name what was in them, as they were when read
  * @property {number} segment this machine's current log segment, a new one at each archive
  * @property {number} seq the last sequence number this machine gave an event of its own
  * @property {Record<string, import('../../renderer/helpers/intentLog').Ranges>} applied the sequence numbers taken from each machine, this one included
@@ -363,7 +364,26 @@ export function createKeeper({
 
   /** @param {string | null} folder */
   function emptyState(folder) {
-    return { folder, archive: null, taken: [], claimsMadeHonest: false, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
+    return { folder, archive: null, taken: [], misnamed: {}, claimsMadeHonest: false, segment: 0, seq: 0, applied: {}, contentHash: null, stateHash: null, stateBytes: 0, lastHostName: null }
+  }
+
+  /**
+   * The marks of the base files whose name did not name what was in them, as
+   * a state file written by an earlier run left them
+   * @param {unknown} read
+   */
+  function readMarks(read) {
+    if (read === null || typeof read !== 'object') { return {} }
+
+    const marks = {}
+
+    for (const [name, mark] of Object.entries(read)) {
+      if (isBaseFileName(name) && Number.isFinite(mark?.size) && Number.isFinite(mark?.mtimeMs)) {
+        marks[name] = { size: mark.size, mtimeMs: mark.mtimeMs }
+      }
+    }
+
+    return marks
   }
 
   /**
@@ -401,7 +421,8 @@ export function createKeeper({
       return {
         folder: typeof read?.folder === 'string' ? read.folder : null,
         archive: typeof read?.archive === 'string' && SHA256_HEX.test(read.archive) ? read.archive : null,
-        taken: Array.isArray(read?.taken) ? read.taken.filter(hash => typeof hash === 'string' && SHA256_HEX.test(hash)) : [],
+        taken: Array.isArray(read?.taken) ? [...new Set(read.taken.filter(hash => typeof hash === 'string' && SHA256_HEX.test(hash)))] : [],
+        misnamed: readMarks(read?.misnamed ?? null),
         claimsMadeHonest: read?.claimsMadeHonest === true,
         segment: whole('segment', 0),
         seq: whole('seq', 0),
@@ -545,6 +566,31 @@ export function createKeeper({
   }
 
   /**
+   * What a file is from outside, for telling whether it is the same file
+   * @param {string} file
+   * @returns {Promise<{ size: number, mtimeMs: number } | null>} null when it cannot be read
+   */
+  async function markOf(file) {
+    try {
+      const { size, mtimeMs } = await fileSystem.stat(file)
+      return { size, mtimeMs }
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * @param {string} name
+   * @param {{ size: number, mtimeMs: number } | null} mark
+   */
+  function rememberMisnamed(name, mark) {
+    // Without a mark there is nothing to tell a change by, so it is read again
+    if (mark === null) { return }
+
+    state.misnamed = { ...state.misnamed, [name]: mark }
+  }
+
+  /**
    * @param {string} file
    * @returns {Promise<number>} 0 when it is not there
    */
@@ -593,15 +639,20 @@ export function createKeeper({
   }
 
   /**
-   * A superseded archive once three newer ones have passed it, and a segment
-   * of this machine's own that it has closed, once it is more than seven days
-   * old. No other machine's files are touched.
+   * A superseded archive no state file names, once three newer ones have
+   * passed it and it is more than a day old, and a segment of this machine's
+   * own that it has closed, once it is more than seven days old. No other
+   * machine's files are touched.
    *
-   * Archives go by count rather than by age alone: each is about 14 MB, and a
-   * folder that mints one every few minutes reached hundreds of them while
-   * every one was still inside the week. The day's floor is what a machine
-   * that has been off gets: it reads the archive its own state file names,
-   * and that one is still there.
+   * A machine goes quiet about every record its own archive holds, so after a
+   * rebase that archive's folded times are the only word it has left. Remove
+   * it and every other machine's older claim is applied over those values,
+   * and for a setting or a profile nothing can work the claim out again.
+   * The state files say which archive each machine still speaks through, so
+   * they decide, and the count and the day bound what nothing points at.
+   *
+   * Archives need a count at all because each is about 14 MB and a folder
+   * that mints one every few minutes reached hundreds of them inside a week.
    * @param {string} folder
    */
   async function removeOldFiles(folder) {
@@ -613,6 +664,11 @@ export function createKeeper({
     }
 
     const current = state.archive === null ? null : baseFileName(state.archive)
+
+    const pinned = new Set()
+    for (const { state: theirs } of await readStateFiles(folder)) {
+      if (SHA256_HEX.test(theirs.archive)) { pinned.add(baseFileName(theirs.archive)) }
+    }
 
     /** @type {{ name: string, mtimeMs: number }[]} */
     const superseded = []
@@ -627,13 +683,18 @@ export function createKeeper({
         continue
       }
 
-      if (!isBaseFileName(name) || name === current) { continue }
+      if (!isBaseFileName(name) || name === current || pinned.has(name)) { continue }
 
+      let mtimeMs = 0
       try {
-        superseded.push({ name, mtimeMs: (await fileSystem.stat(path.join(folder, name))).mtimeMs })
+        mtimeMs = (await fileSystem.stat(path.join(folder, name))).mtimeMs
       } catch (error) {
+        // As the oldest there is, so that a folder of archives whose age
+        // cannot be read is still bounded
         log(`could not read the age of ${name}: ${errorText(error)}`)
       }
+
+      superseded.push({ name, mtimeMs })
     }
 
     const remove = async (name, why) => {
@@ -1649,6 +1710,11 @@ export function createKeeper({
    * Which archive holds the most is no guide: an all-state folder has an empty
    * cut in every one. So each is read once and remembered.
    *
+   * A file that does not read as the archive its name says is remembered by
+   * its size and the time it was changed, and read again only when one of
+   * them has moved. Half a delivery reads as no archive at all, and the rest
+   * of it arriving is what says to look again.
+   *
    * @param {string} folder
    * @returns {Promise<string[]>} the sections whose records moved
    */
@@ -1671,11 +1737,19 @@ export function createKeeper({
     for (const name of inFolder) {
       if (read.has(name)) { continue }
 
+      // Taken before the read, so that a file growing under it is read again
+      const mark = await markOf(path.join(folder, name))
+      const seen = state.misnamed[name]
+
+      if (seen !== undefined && mark !== null && seen.size === mark.size && seen.mtimeMs === mark.mtimeMs) { continue }
+
       let text
       try {
         text = (await gunzip(await fileSystem.readFile(path.join(folder, name)))).toString('utf8')
       } catch (error) {
         log(`archive ${name} could not be read (${errorText(error)})`)
+        rememberMisnamed(name, mark)
+        await saveMemory()
         continue
       }
 
@@ -1686,7 +1760,17 @@ export function createKeeper({
         for (const section of await takeInOneArchive({ hash, text, stateTimes: header.stateTimes })) { moved.add(section) }
       }
 
-      state.taken = [...state.taken, hash]
+      if (!state.taken.includes(hash)) {
+        state.taken = [...state.taken, hash]
+      }
+
+      // A hash is remembered under the name an archive of that content has.
+      // A file under another name would be forgotten with the next prune and
+      // gunzipped again every pass, so its own name is what remembers it
+      if (baseFileName(hash) !== name) {
+        rememberMisnamed(name, mark)
+      }
+
       await saveMemory()
     }
 
@@ -1695,9 +1779,11 @@ export function createKeeper({
     // ever. The folder bounds it instead, an archive that has gone being one
     // this machine can never be offered again
     const remembered = state.taken.filter(hash => inFolder.has(baseFileName(hash)))
+    const marks = Object.fromEntries(Object.entries(state.misnamed).filter(([name]) => inFolder.has(name)))
 
-    if (remembered.length !== state.taken.length) {
+    if (remembered.length !== state.taken.length || Object.keys(marks).length !== Object.keys(state.misnamed).length) {
       state.taken = remembered
+      state.misnamed = marks
       await saveMemory()
     }
 
