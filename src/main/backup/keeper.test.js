@@ -541,63 +541,6 @@ describe('the keeper', () => {
       ].sort())
     })
 
-    it('keeps an archive another machine\'s state file names, over the count and over a day old', async () => {
-      mkdirSync(keptFolder())
-
-      // A's claim on the setting, published and then folded into an archive
-      // of its own by a rebase, which empties its state file: the archive is
-      // the only place that claim is
-      const a = await machine('a', { settings: [{ _id: 'playNextVideo', value: true }] })
-      await a.keeper.start()
-      await a.keeper.tick()
-      const [first] = archives()
-
-      await a.datastores.settings.updateAsync({ _id: 'playNextVideo' }, { $set: { value: false } })
-      await a.keeper.tick()
-
-      await growPastTheThreshold(a)
-      await a.datastores.later.insertAsync({ _id: 'aaaaaaaaaaa', videoId: 'aaaaaaaaaaa', position: 1 })
-      await a.keeper.tick()
-
-      const pinned = baseFileName(stateOf(a).archive)
-      expect(stateInFolder('a').records).toEqual({})
-
-      // The one before it goes, so the second machine below meets the folder
-      // on the archive A's state file names and no other
-      rmSync(kept(first))
-
-      // Another machine's older word on the same setting, which only the
-      // archive's folded time beats
-      writeForeignState({ 'settings/playNextVideo': { at: Date.now() - 60_000, fields: { _id: 'playNextVideo', value: true } } })
-      await a.keeper.tick()
-      expect((await settingsOf(a)).playNextVideo).toBe(false)
-
-      // The second machine moves on to an archive of its own, so A's is
-      // superseded there, and three younger ones put it over the count
-      const b = await machine('b')
-      await b.keeper.start()
-      await growPastTheThreshold(b)
-      await b.datastores.later.insertAsync({ _id: 'bbbbbbbbbbb', videoId: 'bbbbbbbbbbb', position: 1 })
-      await b.keeper.tick()
-      expect(baseFileName(stateOf(b).archive)).not.toBe(pinned)
-
-      for (const name of ['base-aaaaaaaaaaaaaaa1.json.gz', 'base-aaaaaaaaaaaaaaa2.json.gz', 'base-aaaaaaaaaaaaaaa3.json.gz']) {
-        writeFileSync(kept(name), 'synthetic\n')
-      }
-      ageFile(kept(pinned), 2 * DAY_MS)
-
-      await b.datastores.later.insertAsync({ _id: 'bbbbbbbbbbb2', videoId: 'bbbbbbbbbbb2', position: 2 })
-      await b.keeper.tick()
-
-      expect(existsSync(kept(pinned))).toBe(true)
-
-      a.restart()
-      await a.keeper.start()
-      await a.keeper.tick()
-
-      expect((await settingsOf(a)).playNextVideo).toBe(false)
-    })
-
     it('names in the archive\'s cut what it has folded in, of every machine', async () => {
       mkdirSync(keptFolder())
       const a = await machine('a')
@@ -1729,6 +1672,41 @@ describe('the keeper', () => {
       await a.keeper.tick()
 
       expect(reads(half)).toBe(2)
+    })
+
+    it('reads an archive again after a read of it failed, which says nothing about what is in it', async () => {
+      mkdirSync(keptFolder())
+
+      // It carries a channel nothing here has, so that taking it in shows
+      const text = writeArchive({
+        ...HEADER_Z,
+        cut: {},
+        stateTimes: { 'channels/UCsynthetic': { at: Date.now(), by: 'installation-z' } },
+        sections: { channels: [{ _id: 'UCsynthetic', name: 'A synthetic channel' }] },
+      })
+      const file = baseFileName(hashOf(text))
+      writeFileSync(kept(file), gzipSync(text))
+
+      // The folder answers that one read with an error, and the file itself
+      // neither grows nor is touched
+      let locked = true
+      const fileSystem = {
+        ...fs,
+        readFile: (name, ...rest) => locked && path.basename(name) === file
+          ? Promise.reject(Object.assign(new Error('permission denied'), { code: 'EACCES' }))
+          : fs.readFile(name, ...rest),
+      }
+
+      const a = await machine('a', { fileSystem })
+      saveKeeperState(a, { archive: hashOf(archiveText(writeForeignArchive({ profiles: [MAIN_PROFILE] }, { 'installation-z': 9 }))) })
+
+      await a.keeper.start()
+      expect(await a.datastores.channels.countAsync({})).toBe(0)
+
+      locked = false
+      await a.keeper.tick()
+
+      expect((await a.datastores.channels.findAsync({})).map(record => record._id)).toEqual(['UCsynthetic'])
     })
 
     it('forgets an archive it has read once the folder no longer has it', async () => {

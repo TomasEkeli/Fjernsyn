@@ -639,20 +639,19 @@ export function createKeeper({
   }
 
   /**
-   * A superseded archive no state file names, once three newer ones have
-   * passed it and it is more than a day old, and a segment of this machine's
-   * own that it has closed, once it is more than seven days old. No other
-   * machine's files are touched.
+   * A superseded archive once three newer ones have passed it and it is more
+   * than a day old, and a segment of this machine's own that it has closed,
+   * once it is more than seven days old. No other machine's files are
+   * touched. One readdir and a stat each: nothing here opens a file.
    *
-   * A machine goes quiet about every record its own archive holds, so after a
-   * rebase that archive's folded times are the only word it has left. Remove
-   * it and every other machine's older claim is applied over those values,
-   * and for a setting or a profile nothing can work the claim out again.
-   * The state files say which archive each machine still speaks through, so
-   * they decide, and the count and the day bound what nothing points at.
-   *
-   * Archives need a count at all because each is about 14 MB and a folder
-   * that mints one every few minutes reached hundreds of them inside a week.
+   * This is deliberately aggressive, and it has a known price. A machine away
+   * for more than a day comes back to find the archive its state file names
+   * gone, and with it the folded claims that were the only defence of every
+   * record it had gone quiet about. It then takes the other machine's older
+   * values, so some videos read as less watched than they were. Tomas has
+   * taken that trade: an archive is 14 MB, a folder that mints one every two
+   * minutes is what made the app slow to start, and the data at stake is
+   * watch progress. Do not tighten this back without asking him.
    * @param {string} folder
    */
   async function removeOldFiles(folder) {
@@ -664,11 +663,6 @@ export function createKeeper({
     }
 
     const current = state.archive === null ? null : baseFileName(state.archive)
-
-    const pinned = new Set()
-    for (const { state: theirs } of await readStateFiles(folder)) {
-      if (SHA256_HEX.test(theirs.archive)) { pinned.add(baseFileName(theirs.archive)) }
-    }
 
     /** @type {{ name: string, mtimeMs: number }[]} */
     const superseded = []
@@ -683,14 +677,14 @@ export function createKeeper({
         continue
       }
 
-      if (!isBaseFileName(name) || name === current || pinned.has(name)) { continue }
+      if (!isBaseFileName(name) || name === current) { continue }
 
+      // As the oldest there is, so that archives whose age cannot be read
+      // still leave the folder
       let mtimeMs = 0
       try {
         mtimeMs = (await fileSystem.stat(path.join(folder, name))).mtimeMs
       } catch (error) {
-        // As the oldest there is, so that a folder of archives whose age
-        // cannot be read is still bounded
         log(`could not read the age of ${name}: ${errorText(error)}`)
       }
 
@@ -1743,11 +1737,22 @@ export function createKeeper({
 
       if (seen !== undefined && mark !== null && seen.size === mark.size && seen.mtimeMs === mark.mtimeMs) { continue }
 
+      let packed
+      try {
+        packed = await fileSystem.readFile(path.join(folder, name))
+      } catch (error) {
+        // A read that fails says nothing about what is in the file, so this
+        // one is not marked: a folder briefly unreachable would otherwise
+        // leave a whole archive unread for as long as it sits unchanged
+        log(`archive ${name} could not be read (${errorText(error)})`)
+        continue
+      }
+
       let text
       try {
-        text = (await gunzip(await fileSystem.readFile(path.join(folder, name)))).toString('utf8')
+        text = (await gunzip(packed)).toString('utf8')
       } catch (error) {
-        log(`archive ${name} could not be read (${errorText(error)})`)
+        log(`archive ${name} does not unpack (${errorText(error)})`)
         rememberMisnamed(name, mark)
         await saveMemory()
         continue
