@@ -44,7 +44,6 @@ export const SECTION_FIELDS = Object.freeze({
   searchHistory: STATE_ONLY,
   settings: STATE_ONLY,
   channels: STATE_ONLY,
-  aiVerdicts: STATE_ONLY,
   communitySources: STATE_ONLY,
 })
 

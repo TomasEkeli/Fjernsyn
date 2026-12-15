@@ -1239,6 +1239,20 @@ export function createKeeper({
       if (result.newArchive !== null) {
         await writeAtomic(folder, result.newArchive.file, result.newArchive.gz)
         archiveCache = { sha256: result.newArchive.sha256, text: result.newArchive.text, stateTimes: result.newArchive.stateTimes }
+
+        // The one it replaces stays in the folder for the machines still
+        // reading it, and is a stranger to this one from here on. Everything
+        // in it is in the archive just written, so taking it back in would
+        // read 14 MB to learn nothing, every pass until it is pruned.
+        //
+        // Only the one this write actually read and folded. An archive that
+        // would not open was folded at the times the records say of
+        // themselves, which is weaker than what it claims, and a pass that
+        // can read it again has something to learn from it after all
+        if (archive?.sha256 === state.archive && !state.taken.includes(state.archive)) {
+          state.taken = [...state.taken, state.archive]
+        }
+
         state.archive = result.newArchive.sha256
         state.segment += 1
         log(`wrote archive ${result.newArchive.file} (${result.newArchive.text.length} chars); segment ${state.segment} starts`)

@@ -1163,7 +1163,6 @@ Settings:
         Search history: Search history
         Settings: Settings
         Channels: Channel tags and Probe samples
-        AI verdicts: AI labels already checked
         Community sources: Followed sources in Communities
       Restoring: Restoring the backup. Fjernsyn restarts when it is done.
       Failed: 'The restore failed: {error}. Some sections may already be replaced. Your data from before the restore is in {path}; restore that file to go back.'

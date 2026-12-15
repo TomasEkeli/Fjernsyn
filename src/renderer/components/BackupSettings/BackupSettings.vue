@@ -119,7 +119,6 @@ import packageDetails from '../../../../package.json'
 import store from '../../store/index'
 import { NON_TRANSFERABLE_SETTINGS } from '../../store/modules/settings'
 import {
-  DBAiVerdictHandlers,
   DBChannelHandlers,
   DBCommunityHandlers,
   DBHistoryHandlers,
@@ -171,7 +170,7 @@ const { t } = useI18n()
  * @returns {Promise<{ installationId: string, sections: Record<string, object[]> }>}
  */
 async function collectBackup() {
-  const [profiles, history, playlists, later, searchHistory, storedSettings, channels, aiVerdicts, sources] = await Promise.all([
+  const [profiles, history, playlists, later, searchHistory, storedSettings, channels, sources] = await Promise.all([
     DBProfileHandlers.find(),
     DBHistoryHandlers.find(),
     DBPlaylistHandlers.find(),
@@ -179,7 +178,6 @@ async function collectBackup() {
     DBSearchHistoryHandlers.find(),
     DBSettingHandlers.find(),
     DBChannelHandlers.find(),
-    DBAiVerdictHandlers.find(),
     DBCommunityHandlers.findSources(),
   ])
 
@@ -194,7 +192,7 @@ async function collectBackup() {
 
   return {
     installationId: storedInstallationId(storedSettings),
-    sections: { profiles, history, playlists, later, searchHistory, settings, channels, aiVerdicts, ...communitiesBackupSections(sources) },
+    sections: { profiles, history, playlists, later, searchHistory, settings, channels, ...communitiesBackupSections(sources) },
   }
 }
 
@@ -428,7 +426,6 @@ const sectionLabels = computed(() => ({
   searchHistory: t('Settings.Data Settings.Backup.Sections.Search history'),
   settings: t('Settings.Data Settings.Backup.Sections.Settings'),
   channels: t('Settings.Data Settings.Backup.Sections.Channels'),
-  aiVerdicts: t('Settings.Data Settings.Backup.Sections.AI verdicts'),
   communitySources: t('Settings.Data Settings.Backup.Sections.Community sources'),
 }))
 

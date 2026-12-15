@@ -154,7 +154,6 @@ const BASE = {
   searchHistory: [SEARCH],
   settings: SETTINGS,
   channels: [CHANNEL],
-  aiVerdicts: [VERDICT],
 }
 
 const SHA256 = '0123456789abcdef'.repeat(4)
@@ -248,11 +247,11 @@ describe('the kept backup format', () => {
     })
 
     it('removes the ids of records gone', () => {
-      const changes = expectRoundTrip(BASE, { ...BASE, profiles: [MAIN_PROFILE], aiVerdicts: [] })
+      const changes = expectRoundTrip(BASE, { ...BASE, profiles: [MAIN_PROFILE], channels: [] })
 
       expect(changes).toEqual({
         profiles: { put: [], remove: ['p8Wq2xYz'] },
-        aiVerdicts: { put: [], remove: ['dQw4w9WgXcQ'] },
+        channels: { put: [], remove: [CHANNEL._id] },
       })
     })
 
@@ -309,10 +308,10 @@ describe('the kept backup format', () => {
     })
 
     it('counts a section present on one side only as empty on the other', () => {
-      const { aiVerdicts: _, ...withoutVerdicts } = BASE
+      const { channels: _, ...withoutChannels } = BASE
 
-      expect(expectRoundTrip(withoutVerdicts, BASE)).toEqual({ aiVerdicts: { put: [VERDICT], remove: [] } })
-      expect(computeChanges(BASE, withoutVerdicts)).toEqual({ aiVerdicts: { put: [], remove: ['dQw4w9WgXcQ'] } })
+      expect(expectRoundTrip(withoutChannels, BASE)).toEqual({ channels: { put: [CHANNEL], remove: [] } })
+      expect(computeChanges(BASE, withoutChannels)).toEqual({ channels: { put: [], remove: [CHANNEL._id] } })
     })
 
     it('refuses a record without an _id, which could be neither put nor removed', () => {
@@ -462,11 +461,11 @@ describe('the kept backup format', () => {
     })
 
     it('reads an absent put or remove as empty', () => {
-      const result = readSyncFile(syncText({ changes: { channels: { remove: ['UCx'] }, aiVerdicts: { put: [VERDICT] } } }))
+      const result = readSyncFile(syncText({ changes: { channels: { remove: ['UCx'] }, searchHistory: { put: [SEARCH] } } }))
 
       expect(result.changes).toEqual({
         channels: { put: [], remove: ['UCx'] },
-        aiVerdicts: { put: [VERDICT], remove: [] },
+        searchHistory: { put: [SEARCH], remove: [] },
       })
     })
 
@@ -532,7 +531,6 @@ describe('the kept backup format', () => {
           ['history', { put: [[YOUTUBE_HISTORY]] }],
           ['playlists', { put: [{ playlistName: 'No id', videos: [] }] }],
           ['channels', { put: [{ _id: '' }] }],
-          ['aiVerdicts', { put: [{ _id: 5 }] }],
           ['settings', { remove: 'maxVolume' }],
           ['settings', { remove: [5] }],
           ['settings', { remove: null }],
@@ -546,9 +544,9 @@ describe('the kept backup format', () => {
 
       it('checks every known section, not only the first', () => {
         const changes = Object.fromEntries(BACKUP_SECTIONS.map(section => [section, { put: [], remove: [] }]))
-        changes.aiVerdicts = { remove: [1] }
+        changes.communitySources = { remove: [1] }
 
-        expect(readSyncFile(syncText({ changes }))).toEqual({ ok: false, reason: 'malformedChanges', section: 'aiVerdicts' })
+        expect(readSyncFile(syncText({ changes }))).toEqual({ ok: false, reason: 'malformedChanges', section: 'communitySources' })
       })
     })
   })
