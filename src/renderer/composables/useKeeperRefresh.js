@@ -33,7 +33,7 @@ import { DBPlaylistHandlers } from '../../datastores/handlers/index'
 
 /**
  * The sections a sync file holds, as the keeper names them
- * @typedef {'profiles' | 'history' | 'playlists' | 'later' | 'searchHistory' | 'settings' | 'channels' | 'aiVerdicts' | 'communitySources'} KeeperSection
+ * @typedef {'profiles' | 'history' | 'playlists' | 'later' | 'searchHistory' | 'settings' | 'channels' | 'communitySources'} KeeperSection
  */
 
 /** Each section but settings and profiles, which go first, and its action */
@@ -42,7 +42,6 @@ const GRAB_ACTIONS = {
   later: 'grabLater',
   searchHistory: 'grabSearchHistoryEntries',
   channels: 'grabChannels',
-  aiVerdicts: 'grabAiVerdicts',
 }
 
 /**

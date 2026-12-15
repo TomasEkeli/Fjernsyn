@@ -237,7 +237,6 @@ describe('the Backup group', () => {
       expect(document.sections.profiles).toEqual([MAIN_PROFILE])
       expect(document.sections.history).toEqual([HISTORY])
       expect(document.sections.channels).toEqual([CHANNEL])
-      expect(document.sections.aiVerdicts).toEqual([VERDICT])
       expect(document.sections.playlists).toEqual([])
       expect(toasts()).toEqual(['The backup has been written'])
     })
@@ -256,7 +255,7 @@ describe('the Backup group', () => {
     it('leaves out the subscription cache', async () => {
       const { document } = await exportBackup()
 
-      expect(Object.keys(document.sections)).toEqual(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources'])
+      expect(Object.keys(document.sections)).toEqual(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'communitySources'])
     })
 
     it('writes the followed sources without this machine\'s refresh times, and no shares at all', async () => {

@@ -177,7 +177,6 @@ describe('restoreBackup', () => {
       later: [{ _id: 'newVideo002', videoId: 'newVideo002', title: 'Armed', position: 0, alarm: { at: 5, armedAt: 1 } }],
       searchHistory: [{ _id: 'new search', lastUpdatedAt: 2 }],
       channels: [{ _id: 'UCnew', videoSamples: { titles: ['x'] } }],
-      aiVerdicts: [{ _id: 'newVideo001', ai: false, checkedAt: 2 }],
     }
     await restore({ safetyCopy: SAFETY_COPY, sections })
 

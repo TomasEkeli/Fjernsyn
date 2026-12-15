@@ -70,19 +70,16 @@ describe('mergeSections', () => {
     const ancestor = {
       playlists: [playlist('p1', 1)],
       searchHistory: [{ _id: 's1', lastUpdatedAt: 1, extra: 'a' }],
-      aiVerdicts: [{ _id: 'v1', ai: false, checkedAt: 1 }],
       profiles: [PROFILE],
     }
     const theirs = {
       playlists: [playlist('p1', 2, ['theirs00001'])],
       searchHistory: [{ _id: 's1', lastUpdatedAt: 3, extra: 'theirs' }],
-      aiVerdicts: [{ _id: 'v1', ai: true, checkedAt: 2 }],
       profiles: [{ ...PROFILE, bgColor: '#111111' }],
     }
     const ours = {
       playlists: [playlist('p1', 3, ['ours0000001'])],
       searchHistory: [{ _id: 's1', lastUpdatedAt: 2, extra: 'ours' }],
-      aiVerdicts: [{ _id: 'v1', ai: false, checkedAt: 3 }],
       profiles: [{ ...PROFILE, bgColor: '#222222' }],
     }
 
@@ -90,10 +87,9 @@ describe('mergeSections', () => {
 
     expect(merged.playlists).toEqual(ours.playlists)
     expect(merged.searchHistory).toEqual(theirs.searchHistory)
-    expect(merged.aiVerdicts).toEqual(ours.aiVerdicts)
     expect(merged.profiles).toEqual(theirs.profiles)
     expect(Object.keys(toApply).sort()).toEqual(['profiles', 'searchHistory'])
-    expect(conflicts).toBe(4)
+    expect(conflicts).toBe(3)
   })
 
   it('carries a removal on one side when the other did not change the record', () => {

@@ -82,11 +82,10 @@ describe('loading again what the keeper changed', () => {
     const store = fakeStore()
     mountRefresh(store)
 
-    await changed(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts'])
+    await changed(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels'])
 
     expect(store.dispatched[0]).toBe('grabChangedUserSettings')
     expect(store.dispatched.slice(1).sort()).toEqual([
-      'grabAiVerdicts',
       'grabAllPlaylists',
       'grabAllProfiles All Channels',
       'grabAllSubscriptions',

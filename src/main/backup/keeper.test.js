@@ -710,6 +710,32 @@ describe('the keeper', () => {
       expect(a.keeper.hasChanged()).toBe(false)
     })
 
+    it('leaves the AI verdicts out of the archive, does not wake for one, and writes none back from an archive that names them', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      await a.datastores.aiVerdicts.insertAsync({ _id: 'aaaaaaaaaaa', ai: true, checkedAt: 1 })
+      await a.keeper.start()
+      await a.keeper.tick()
+
+      const { sections } = JSON.parse(archiveText(archives()[0]))
+      expect(sections.aiVerdicts).toBeUndefined()
+
+      // What a watch does, for every video played
+      await a.datastores.aiVerdicts.insertAsync({ _id: 'bbbbbbbbbbb', ai: false, checkedAt: 2 })
+      expect(a.keeper.hasChanged()).toBe(false)
+
+      // An archive a machine on the build before this one wrote. The section
+      // is not one this build backs up, so nothing of it is read or applied
+      writeForeignArchive(
+        { aiVerdicts: [{ _id: 'ccccccccccc', ai: true, checkedAt: 3 }], profiles: [MAIN_PROFILE] },
+        { 'installation-z': 4 },
+        { 'aiVerdicts/ccccccccccc': { at: Date.now(), by: 'installation-z' } },
+      )
+      await a.keeper.tick()
+
+      expect((await a.datastores.aiVerdicts.findAsync({})).map(({ _id }) => _id).sort()).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb'])
+    })
+
     it('says why it could not write and since when, tries again each tick, and clears it once it writes', async () => {
       // The folder is not there
       const a = await machine('a')

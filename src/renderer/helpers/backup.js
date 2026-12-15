@@ -35,9 +35,12 @@ export const BACKUP_FORMAT_VERSION = 1
 /**
  * The sections, in the order they are written. Community shares are not one:
  * a crawl rebuilds them, and they were nearly the whole of a 14 MB archive.
- * @type {readonly ['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources']}
+ * Nor are the AI verdicts: a verdict is the same on every machine, each is
+ * found out again by looking at the video, and they were two thirds of the
+ * records in the folder.
+ * @type {readonly ['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'communitySources']}
  */
-export const BACKUP_SECTIONS = Object.freeze(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'aiVerdicts', 'communitySources'])
+export const BACKUP_SECTIONS = Object.freeze(['profiles', 'history', 'playlists', 'later', 'searchHistory', 'settings', 'channels', 'communitySources'])
 
 /** @typedef {typeof BACKUP_SECTIONS[number]} BackupSection */
 

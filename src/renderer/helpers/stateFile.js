@@ -56,7 +56,6 @@ export const CHANGED_AT_FIELDS = Object.freeze({
   later: Object.freeze(['addedAt']),
   playlists: Object.freeze(['createdAt', 'lastPlayedAt', 'lastUpdatedAt']),
   searchHistory: Object.freeze(['lastUpdatedAt']),
-  aiVerdicts: Object.freeze(['checkedAt']),
 })
 
 /**

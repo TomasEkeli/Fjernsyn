@@ -123,7 +123,6 @@ const SECTIONS = {
   searchHistory: [SEARCH],
   settings: SETTINGS,
   channels: [CHANNEL],
-  aiVerdicts: [VERDICT],
   communitySources: [SOURCE],
 }
 
@@ -452,12 +451,6 @@ describe('the backup format', () => {
           { channelTags: [] },
           { _id: '', channelTags: [] },
         ]],
-        ['aiVerdicts', VERDICT, [
-          { _id: 'noAi', checkedAt: 1 },
-          { _id: 'aiNotBoolean', ai: 'false', checkedAt: 1 },
-          { _id: 'noCheckedAt', ai: true },
-          { ai: true, checkedAt: 1 },
-        ]],
       ])('%s', (section, good, bad) => {
         const cleaned = bad.map(record => JSON.parse(JSON.stringify(record)))
         const result = readBackup(backupText({ [section]: [...cleaned, good, 'not a record', null, [good]] }), SETTINGS_CONTEXT)
@@ -468,8 +461,8 @@ describe('the backup format', () => {
     })
 
     describe('the followed sources', () => {
-      it('come last, after the AI verdicts', () => {
-        expect(BACKUP_SECTIONS.slice(-2)).toEqual(['aiVerdicts', 'communitySources'])
+      it('come last, after the channels', () => {
+        expect(BACKUP_SECTIONS.slice(-2)).toEqual(['channels', 'communitySources'])
       })
 
       it('leave out a source without its required fields', () => {
@@ -499,13 +492,13 @@ describe('the backup format', () => {
     it('leaves out the second of two records with the same key', () => {
       const result = readBackup(backupText({
         history: [YOUTUBE_HISTORY, { ...YOUTUBE_HISTORY, _id: 'other', title: 'Again' }],
-        aiVerdicts: [VERDICT, { ...VERDICT, ai: true }],
+        channels: [CHANNEL, { ...CHANNEL, channelTags: ['again'] }],
       }), SETTINGS_CONTEXT)
 
       expect(result.sections.history).toEqual([YOUTUBE_HISTORY])
-      expect(result.sections.aiVerdicts).toEqual([VERDICT])
+      expect(result.sections.channels).toEqual([CHANNEL])
       expect(result.counts.history.leftOut).toEqual({ duplicate: 1 })
-      expect(result.counts.aiVerdicts.leftOut).toEqual({ duplicate: 1 })
+      expect(result.counts.channels.leftOut).toEqual({ duplicate: 1 })
     })
 
     it('keeps the one watched last of two history entries for the same video', () => {

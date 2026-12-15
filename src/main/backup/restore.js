@@ -25,9 +25,10 @@ const SAFETY_COPY_PATTERN = /^before-restore-\d{4}-\d{2}-\d{2}-\d{6}\.json$/
 
 /**
  * The datastore each section of a backup replaces, in the order they are
- * written. No shares: nothing backs them up any more, and a restore must
- * never empty a datastore it cannot fill. The wall is rebuilt by the next
- * crawl of the sources the restore did write.
+ * written. No shares and no AI verdicts: nothing backs them up any more, and
+ * a restore must never empty a datastore it cannot fill. The wall is rebuilt
+ * by the next crawl of the sources the restore did write, and a verdict by
+ * the next look at the video.
  * @type {ReadonlyArray<[section: string, datastore: string]>}
  */
 const SECTION_DATASTORES = Object.freeze([
@@ -38,7 +39,6 @@ const SECTION_DATASTORES = Object.freeze([
   ['searchHistory', 'searchHistory'],
   ['settings', 'settings'],
   ['channels', 'channels'],
-  ['aiVerdicts', 'aiVerdicts'],
   ['communitySources', 'communitySources'],
 ])
 
@@ -71,7 +71,7 @@ export function isRestorableSetting(id, value) {
 /**
  * Every datastore the app has, which is what `keeperIpc` hands over: the
  * module itself. A restore writes the backup's own sections and leaves the
- * rest, the community shares among them, where they are.
+ * rest, the community shares and the AI verdicts among them, where they are.
  *
  * @typedef {Record<
  *   'settings' | 'profiles' | 'playlists' | 'history' | 'searchHistory' |

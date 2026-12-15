@@ -36,7 +36,6 @@ const TIME_FIELDS = {
   history: 'timeWatched',
   playlists: 'lastUpdatedAt',
   searchHistory: 'lastUpdatedAt',
-  aiVerdicts: 'checkedAt',
 }
 
 /**
