@@ -343,14 +343,6 @@ const CHECKS = {
     return { record }
   },
 
-  aiVerdicts(record) {
-    if (!isNonEmptyString(record._id) || typeof record.ai !== 'boolean' || typeof record.checkedAt !== 'number') {
-      return { leftOut: 'missingFields' }
-    }
-
-    return { record }
-  },
-
   // A followed source, without what belongs to the machine that wrote it
   communitySources(record) {
     if (!isNonEmptyString(record._id) || !isNonEmptyString(record.kind) || typeof record.url !== 'string' || typeof record.name !== 'string') {
