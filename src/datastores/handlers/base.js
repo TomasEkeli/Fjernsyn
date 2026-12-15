@@ -123,19 +123,42 @@ class Settings {
   // ******************** //
 }
 
+/**
+ * Fjernsyn: a history record without the video's description. The description
+ * is four fifths of a record's bytes, nothing ever reads it back out of
+ * history (every reader wants `watchProgress`, `viewCount`, or only whether
+ * the record is there), and it is not one of the keys a restore needs
+ * (`HISTORY_REQUIRED_KEYS`). Keeping it made the backup folder tens of
+ * megabytes, every byte of which travels on each write.
+ * @param {object} record
+ */
+function withoutDescription(record) {
+  if (record?.description === undefined) { return record }
+
+  const { description, ...kept } = record
+  return kept
+}
+
 class History {
-  static find() {
+  static async find() {
+    // Shed from what earlier versions stored, and from anything a machine
+    // still on one publishes into the folder. Counted first so that the usual
+    // case, with nothing to shed, writes nothing.
+    if (await db.history.countAsync({ description: { $exists: true } }) > 0) {
+      await db.history.updateAsync({ description: { $exists: true } }, { $unset: { description: '' } }, { multi: true })
+    }
+
     return db.history.findAsync({}).sort({ timeWatched: -1 })
   }
 
   static upsert(record) {
-    return db.history.updateAsync({ videoId: record.videoId }, record, { upsert: true })
+    return db.history.updateAsync({ videoId: record.videoId }, withoutDescription(record), { upsert: true })
   }
 
   static async overwrite(records) {
     await db.history.removeAsync({}, { multi: true })
 
-    await db.history.insertAsync(records)
+    await db.history.insertAsync(records.map(withoutDescription))
   }
 
   static updateWatchProgress(videoId, watchProgress) {

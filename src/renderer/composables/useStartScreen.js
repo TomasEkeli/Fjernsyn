@@ -8,6 +8,15 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 export const START_SCREEN_MINIMUM_MS = 1000
 
 /**
+ * How long the start may wait for the keeper before going on without it. The
+ * keeper reads the backup folder, which can be a synced folder whose files are
+ * fetched on demand: a slow one has held the start screen for minutes. Main
+ * keeps working past this, and the window loads again what the keeper moves
+ * (`useKeeperRefresh`), so going on early costs a later refresh, not the data.
+ */
+export const START_SCREEN_MAXIMUM_MS = 5000
+
+/**
  * The start screen: the test card from the moment the window opens until the
  * data has loaded, and for at least a second. Every window has one, and one
  * opened later, whose data loads at once, still holds it for the second.
@@ -38,16 +47,32 @@ export function useStartScreen(dataReady) {
  * the check is done, so a window opened later goes straight on.
  *
  * A failed answer is logged and the start goes on: a start screen that never
- * leaves is worse than data read before the keeper was asked.
+ * leaves is worse than data read before the keeper was asked. An answer that
+ * does not come at all is the same bargain, so the wait is bounded as well:
+ * nothing main does may hold the window shut.
  */
 export async function waitForKeeper() {
   if (!process.env.IS_ELECTRON) {
     return
   }
 
+  let timer
+  const ceiling = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(false), START_SCREEN_MAXIMUM_MS)
+  })
+
   try {
-    await window.ftElectron.keeperReady()
+    const answered = await Promise.race([
+      window.ftElectron.keeperReady().then(() => true),
+      ceiling,
+    ])
+
+    if (!answered) {
+      console.error(`The backup keeper did not say it was ready within ${START_SCREEN_MAXIMUM_MS} ms; starting without it`)
+    }
   } catch (error) {
     console.error('The backup keeper did not say it was ready', error)
+  } finally {
+    clearTimeout(timer)
   }
 }

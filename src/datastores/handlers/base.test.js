@@ -2,7 +2,7 @@ import Datastore from '@seald-io/nedb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as db from '../index'
-import { communities, inLaterQueue, later } from './base'
+import { communities, history, inLaterQueue, later } from './base'
 
 // The datastores as main opens them, in memory: only the communities ones and
 // the Later list are used here
@@ -14,6 +14,7 @@ vi.mock('../index', async () => {
     communityVideos: new Datastore({ inMemoryOnly: true }),
     communitySourceData: new Datastore({ inMemoryOnly: true }),
     later: new Datastore({ inMemoryOnly: true }),
+    history: new Datastore({ inMemoryOnly: true }),
   }
 })
 
@@ -308,5 +309,75 @@ describe('writing every Later position at once', () => {
 
     expect(records.map(record => [record._id, record.position])).toEqual([['a', 0], ['b', 1], ['c', 2]])
     expect(records.map(record => record.title)).toEqual(['The a', 'The b', 'The c'])
+  })
+})
+
+describe('the video description in history', () => {
+  // It was four fifths of every record's bytes, and nothing reads it back:
+  // on Tomas's machine 18,000 of them made the backup folder tens of megabytes
+
+  const entry = (videoId, extra = {}) => ({
+    videoId,
+    title: `Video ${videoId}`,
+    author: 'A channel',
+    authorId: 'UCchannel',
+    published: 1700000000000,
+    viewCount: 10,
+    lengthSeconds: 60,
+    watchProgress: 30,
+    timeWatched: 1,
+    isLive: false,
+    type: 'video',
+    ...extra,
+  })
+
+  beforeEach(async () => {
+    await db.history.removeAsync({}, { multi: true })
+  })
+
+  it('is left out of a record on its way in', async () => {
+    await history.upsert(entry('aaaaaaaaaaa', { description: 'A very long description' }))
+
+    const [stored] = await db.history.findAsync({})
+
+    expect(stored).not.toHaveProperty('description')
+    expect(stored).toMatchObject({ videoId: 'aaaaaaaaaaa', watchProgress: 30, title: 'Video aaaaaaaaaaa' })
+  })
+
+  it('is left out of every record an overwrite brings', async () => {
+    await history.overwrite([
+      entry('aaaaaaaaaaa', { description: 'One' }),
+      entry('bbbbbbbbbbb', { description: 'Another' }),
+    ])
+
+    const stored = await db.history.findAsync({})
+
+    expect(stored).toHaveLength(2)
+    expect(stored.every(record => !Object.hasOwn(record, 'description'))).toBe(true)
+  })
+
+  it('is shed from what an earlier version stored, newest first', async () => {
+    await db.history.insertAsync([
+      { ...entry('aaaaaaaaaaa', { description: 'One' }), timeWatched: 1 },
+      { ...entry('bbbbbbbbbbb', { description: 'Another' }), timeWatched: 2 },
+    ])
+
+    const records = await history.find()
+
+    expect(records.map(record => record.videoId)).toEqual(['bbbbbbbbbbb', 'aaaaaaaaaaa'])
+    expect(records.every(record => !Object.hasOwn(record, 'description'))).toBe(true)
+    expect((await db.history.findAsync({ description: { $exists: true } }))).toEqual([])
+  })
+
+  it('writes nothing when there is nothing to shed', async () => {
+    await history.upsert(entry('aaaaaaaaaaa'))
+
+    const update = vi.spyOn(db.history, 'updateAsync')
+    const records = await history.find()
+
+    expect(update).not.toHaveBeenCalled()
+    expect(records.map(record => record.videoId)).toEqual(['aaaaaaaaaaa'])
+
+    update.mockRestore()
   })
 })
