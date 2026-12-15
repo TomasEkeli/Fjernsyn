@@ -403,6 +403,75 @@ describe('the keeper', () => {
       expect(readFileSync(ownSegment('a', 1), 'utf8')).toBe(closed)
     })
 
+    it('names only what changed in the state file after a rebase, its own superseded archive being no stranger', async () => {
+      mkdirSync(keptFolder())
+      const a = await machine('a')
+      for (const n of [1, 2, 3, 4, 5]) {
+        await a.datastores.history.insertAsync({ _id: `watched000${n}`, ...historyEntry(`watched000${n}`, 1764160000000 + n) })
+      }
+
+      await a.keeper.start()
+      await a.keeper.tick()
+      const first = hashOf(archiveText(archives()[0]))
+
+      await growPastTheThreshold(a)
+
+      // The tick that rebases. The archive it replaces stays in the folder
+      // for the other machines, holding every record this one just folded
+      await a.datastores.history.insertAsync({ _id: 'rebase00001', ...historyEntry('rebase00001', 1764160010000) })
+      await a.keeper.tick()
+
+      expect(archives()).toHaveLength(2)
+      expect(stateInFolder('a').records).toEqual({})
+      expect(stateOf(a).taken).toContain(first)
+
+      await a.datastores.history.insertAsync({ _id: 'watched9999', ...historyEntry('watched9999', 1764160020000) })
+      await a.keeper.tick()
+
+      expect(Object.keys(stateInFolder('a').records)).toEqual(['history/watched9999'])
+      expect(await logOf(a)).not.toMatch(new RegExp(`took archive ${first.slice(0, 12)}`))
+    })
+
+    it('keeps reading the archive it replaced when it could not open it to fold its claims', async () => {
+      mkdirSync(keptFolder())
+
+      const id = 'aaaaaaaaaaa'
+      const key = `history/${id}`
+      const t = 1764160000000
+      const watched = { _id: id, ...historyEntry(id, t), watchProgress: 90 }
+
+      let down = true
+      const fileSystem = {
+        ...fs,
+        readFile: async (file, ...rest) => {
+          if (down && isBaseFileName(path.basename(file))) { throw new Error('temporarily unavailable') }
+          return fs.readFile(file, ...rest)
+        },
+      }
+
+      const a = await machine('a', { fileSystem })
+      await a.datastores.history.insertAsync(watched)
+      rebasedOnto(a, 'a', { history: [watched], profiles: [MAIN_PROFILE] }, { [key]: { at: t + 3000, by: 'installation-a' } })
+      const original = stateOf(a).archive
+
+      await a.keeper.start()
+      await a.datastores.history.insertAsync({ _id: 'unrelated01', ...historyEntry('unrelated01', t + 10) })
+      await a.keeper.tick()
+
+      // The archive it wrote folds the time the record says of itself, the
+      // stronger claim having been in the file it could not read
+      expect(stateOf(a).archive).not.toBe(original)
+      expect(readArchiveHeader(archiveText(baseFileName(stateOf(a).archive))).stateTimes[key].at).toBe(t)
+
+      down = false
+      await a.keeper.tick()
+
+      writeForeignArchive({ history: [{ ...watched, watchProgress: 30 }] }, { 'installation-z': 4 }, { [key]: { at: t + 2000, by: 'installation-z' } })
+      await a.keeper.tick()
+
+      expect((await a.datastores.history.findOneAsync({ _id: id })).watchProgress).toBe(90)
+    })
+
     it('never rewrites a line of a segment', async () => {
       const touched = []
       const note = (how, file) => {
