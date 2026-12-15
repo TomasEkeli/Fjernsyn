@@ -168,13 +168,24 @@ if (process.env.IS_ELECTRON && process.platform === 'darwin') {
 
 onMounted(async () => {
   await waitForKeeper()
-  await store.dispatch('grabUserSettings')
+
+  // Every load below is caught: a window held on the test card by something
+  // that failed is worse than one whose page is up with a part of it missing
+  try {
+    await store.dispatch('grabUserSettings')
+  } catch (error) {
+    console.error('The settings could not be loaded', error)
+  }
 
   updateTheme()
 
-  await store.dispatch('fetchInvidiousInstancesFromFile')
-  if (defaultInvidiousInstance.value === '') {
-    await store.dispatch('setRandomCurrentInvidiousInstance')
+  try {
+    await store.dispatch('fetchInvidiousInstancesFromFile')
+    if (defaultInvidiousInstance.value === '') {
+      await store.dispatch('setRandomCurrentInvidiousInstance')
+    }
+  } catch (error) {
+    console.error('The Invidious instances could not be loaded', error)
   }
 
   store.dispatch('fetchInvidiousInstances').then(() => {
@@ -183,7 +194,9 @@ onMounted(async () => {
     }
   })
 
-  store.dispatch('grabAllProfiles', t('Profile.All Channels')).then(() => {
+  store.dispatch('grabAllProfiles', t('Profile.All Channels')).catch((error) => {
+    console.error('The profiles could not be loaded', error)
+  }).then(() => {
     store.dispatch('grabHistory')
     store.dispatch('grabAllPlaylists')
     store.dispatch('grabAllSubscriptions')

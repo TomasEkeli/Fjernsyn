@@ -5,7 +5,7 @@ import packageDetails from '../../package.json'
 import App from './App.vue'
 import StartScreen from './components/StartScreen/StartScreen.vue'
 import TestCard from './components/TestCard/TestCard.vue'
-import { START_SCREEN_MINIMUM_MS } from './composables/useStartScreen'
+import { START_SCREEN_MAXIMUM_MS, START_SCREEN_MINIMUM_MS } from './composables/useStartScreen'
 import { openInternalPath } from './helpers/utils'
 import { openPeerTubeEntry } from './platform/entryPoints'
 import store from './store/index'
@@ -209,7 +209,7 @@ describe('the start screen', () => {
     const keeper = deferred()
     window.ftElectron.keeperReady.mockReturnValue(keeper.promise)
     await mountStarting()
-    await wait(START_SCREEN_MINIMUM_MS * 5)
+    await wait(START_SCREEN_MAXIMUM_MS - 1)
 
     expect(window.ftElectron.keeperReady).toHaveBeenCalledTimes(1)
     expect(loads()).toEqual([])
@@ -220,6 +220,26 @@ describe('the start screen', () => {
 
     expect(loads()[0]).toBe('grabUserSettings')
     expect(loads()).toContain('grabAllProfiles')
+    expect(startScreen().exists()).toBe(false)
+    expect(page().exists()).toBe(true)
+  })
+
+  it('goes on without the keeper once the wait has run its course', async () => {
+    // A backup folder on a synced drive, whose files are fetched as they are
+    // opened, has held this for minutes. Main goes on reading it, and the
+    // window loads again whatever it moves (`useKeeperRefresh`)
+    const keeper = deferred()
+    window.ftElectron.keeperReady.mockReturnValue(keeper.promise)
+    await mountStarting()
+
+    await wait(START_SCREEN_MAXIMUM_MS - 1)
+
+    expect(loads()).toEqual([])
+    expect(startScreen().exists()).toBe(true)
+
+    await wait(1)
+
+    expect(loads()[0]).toBe('grabUserSettings')
     expect(startScreen().exists()).toBe(false)
     expect(page().exists()).toBe(true)
   })
