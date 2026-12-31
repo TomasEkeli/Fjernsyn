@@ -201,6 +201,7 @@ User Playlists:
   Move Video to the Top: Videó áthelyezése az elejére
   Move Video to the Bottom: Videó áthelyezése a végére
   This playlist is private or does not exist.: Ez a lejátszási lista privát vagy nem létezik.
+  Video Moved: A(z) {title} áthelyezve a(z) {position} közül a(z) {total}. helyre.
 History:
   # On History Page
   History: 'Előzmények'
@@ -283,6 +284,7 @@ Settings:
       Everforest Dark Hard: Everforest erős sötét
       Everforest Dark Low: Everforest gyenge sötét
       Catppuccin Latte: Catppuccin Latte
+      Valyrian: Valyrian
     Main Color Theme:
       Main Color Theme: 'Fő színtéma'
       Red: 'Vörös'
@@ -373,7 +375,6 @@ Settings:
     Secondary Color Theme: 'Másodlagos színtéma'
         #* Main Color Theme
     UI Scale: Felhasználói felület méretezése
-    Expand Side Bar by Default: Alapértelmezés szerinti oldalsáv megjelenítése
     Disable Smooth Scrolling: Finom görgetés letiltása
     Hide Side Bar Labels: Gombfeliratok elrejtése az oldalsávról
     Hide FreeTube Header Logo: FreeTube logó elrejtése a fejlécből
@@ -1086,7 +1087,6 @@ Age Restricted:
   This channel is age restricted: Ez a csatorna korhatáros
   This video is age restricted: Ez a videó korhatáros
 Display Label: '{label}: {value}'
-checkmark: ✓
 Feed:
   Feed Last Updated: '{feedName} frissítve: {date}'
   Refresh Feed: '{subscriptionName} frissítése'

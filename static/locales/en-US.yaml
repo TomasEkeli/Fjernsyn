@@ -726,7 +726,7 @@ Settings:
   Theme Settings:
     Theme Settings: Theme
     Match Top Bar with Main Color: Match Top Bar with Main Color
-    Expand Side Bar by Default: Expand Side Bar by Default
+    Show Navigation Labels: Show Navigation Labels
     Disable Smooth Scrolling: Disable Smooth Scrolling
     Frameless Window: Frameless Window
     Frameless Window Tooltip: Hides the system title bar. To move the window, press and hold anywhere
@@ -760,6 +760,7 @@ Settings:
       Everforest Light Hard: Everforest Light Hard
       Everforest Light Medium: Everforest Light Medium
       Everforest Light Low: Everforest Light Low
+      Valyrian: Valyrian
     Main Color Theme:
       Main Color Theme: Main Color Theme
       Red: Red
@@ -2082,8 +2083,6 @@ Yes, Delete: Yes, Delete
 Yes, Restart: Yes, Restart
 Yes, Open Link: Yes, Open Link
 Cancel: Cancel
-# symbol used to indicate that an item is correct
-checkmark: ✓
 # French is the only language that should change this (they have a space before the colon)
 Display Label: '{label}: {value}'
 KeyboardShortcutTemplate: '{label} ({shortcut})'

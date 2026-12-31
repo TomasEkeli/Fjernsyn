@@ -328,11 +328,11 @@ const barColor = computed(() => store.getters.getBarColor)
 /**
  * The navigation itself lives in this bar, so there is nothing left to
  * expand: the flag says whether each icon carries its name underneath it. The
- * hamburger that toggled it is gone; the expand side bar by default setting
- * still sets it at startup.
+ * hamburger that toggled it is gone, and the state is the persisted expand
+ * side bar setting, so it survives a restart.
  * @type {import('vue').ComputedRef<boolean>}
  */
-const showLabels = computed(() => store.getters.getIsSideNavOpen)
+const showLabels = computed(() => store.getters.getExpandSideBar)
 
 /** @type {import('vue').ComputedRef<boolean>} */
 const exploreVisible = computed(() => {
@@ -565,10 +565,6 @@ watch(appTitle, (value) => {
   })
 })
 
-function toggleSideNav() {
-  store.commit('toggleSideNav')
-}
-
 const searchContainer = useTemplateRef('searchContainer')
 const searchInput = useTemplateRef('searchInput')
 
@@ -716,6 +712,7 @@ async function goToSearch(queryText, { event }) {
     if (doCreateNewWindow) {
       // Query text copied to new window = can be removed from current window
       updateSearchInputText('')
+      clearLastSuggestionQuery()
     }
   })
 }
@@ -874,13 +871,6 @@ onMounted(() => {
     showSearchContainer.value = false
   }
 
-  // Store is not up-to-date when the component mounts, so we use timeout.
-  setTimeout(() => {
-    if (store.getters.getExpandSideBar) {
-      toggleSideNav()
-    }
-  }, 0)
-
   window.addEventListener('resize', handleWindowResize)
 
   if (process.env.IS_ELECTRON) {
@@ -889,6 +879,7 @@ onMounted(() => {
     window.ftElectron.handleUpdateSearchInputText((searchQueryText) => {
       if (searchQueryText) {
         updateSearchInputText(searchQueryText)
+        getSearchSuggestionsDebounce(searchQueryText)
       }
     })
   }

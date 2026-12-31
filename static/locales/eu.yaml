@@ -260,7 +260,6 @@ Settings:
   Theme Settings:
     Theme Settings: 'Gaia'
     Match Top Bar with Main Color: 'Margotu goiko barra kolore nagusiarekin'
-    Expand Side Bar by Default: 'Zabaldu alboko barra lehenespenez'
     Disable Smooth Scrolling: 'Desgaitu korritze leuna'
     UI Scale: 'Erabiltzaile interfazearen eskala'
     Base Theme:
@@ -286,6 +285,7 @@ Settings:
       Everforest Dark Low: Everforest ilun arina
       Everforest Light Hard: Everforest argi gogorra
       Catppuccin Latte: Kaputxino Latte
+      Valyrian: Valyriarra
     Main Color Theme:
       Main Color Theme: 'Oinarrizko koloreen gaia'
       Red: 'Gorria'
@@ -982,6 +982,7 @@ Comments:
   Loading replies: Erantzunak kargatzen...
   Hide Replies: Ezkutatu erantzuna | Ezkutatu erantzunak
   Comments are turned off: Iruzkinak desaktibatuta daude
+  Show Replies: Erantzunak erakutsi
 Up Next: 'Hurrengoa'
 
 #Tooltips
@@ -1082,7 +1083,6 @@ Hashtag:
 Ok: Ados
 Channel Hidden: '{channel} gehitu da kanalaren iragazkian'
 Display Label: '{label}: {value}'
-checkmark: ✓
 Search character limit: Bilaketa-kontsultak {searchCharacterLimit} karaktereen muga gainditzen du
 Feed:
   Feed Last Updated: '{feedName} jarioaren azken eguneraketa: {date}'

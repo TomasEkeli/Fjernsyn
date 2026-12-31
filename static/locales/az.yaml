@@ -191,6 +191,7 @@ User Playlists:
   Export list of URLs: URL-lərin siyahısını ixrac et
   TotalTimePlaylist: 'Ümumi vaxt: {duration}'
   This playlist is private or does not exist.: Bu pleylist ya şəxsidir, ya da mövcud deyil.
+  Video Moved: '{title} {total}-dan {position} mövqeyinə köçürüldü.'
 History:
   # On History Page
   History: 'Tarixçə'
@@ -360,11 +361,11 @@ Settings:
       Everforest Light Hard: Everforest İşıqlı Sərt
       Everforest Light Medium: Everforest İşıqlı Orta
       Everforest Light Low: Everforest İşıqlı Zəif
+      Valyrian: Valirian
     Match Top Bar with Main Color: Üst Cərgəni Əsas Rənglə Uyğunlaşdır
     Disable Smooth Scrolling: Səlis Sürüşdürməni Qapat
     Hide Side Bar Labels: Kənar Cərgə Etiketlərini Gizlət
     Theme Settings: Kolorit
-    Expand Side Bar by Default: Kənar Cərgəni İlkin Olaraq Genişləndir
     Hide FreeTube Header Logo: FreeTube Başlıq Simvolunu Gizlət
     Secondary Color Theme: İkinci Dərəcəli Rəng Koloriti
   Player Settings:
@@ -899,7 +900,6 @@ Display Label: '{label}: {value}'
 Yes, Delete: Bəli, Sil
 Yes, Restart: Bəli, Yenidən Başlat
 Cancel: Ləğv et
-checkmark: ✓
 Yes: Bəli
 Ok: Oldu
 No: Xeyr

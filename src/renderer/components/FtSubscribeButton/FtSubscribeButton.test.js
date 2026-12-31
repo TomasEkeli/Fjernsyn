@@ -125,6 +125,7 @@ describe('the profile dropdown', () => {
     const wrapper = mountWithApp(FtSubscribeButton, {
       store,
       props: { channelId: CHANNEL.id, channelName: CHANNEL.name },
+      stubs: { FontAwesomeIcon: true },
     })
 
     await wrapper.find('.profileDropdownToggle').trigger('click')
@@ -136,7 +137,9 @@ describe('the profile dropdown', () => {
     expect(musicRow.find('.initial').text()).toBe('')
     expect(musicRow.find('.colorOption').attributes('style')).toContain(IMAGE_SRC)
 
-    expect(subscribedRow.find('.initial').text()).toBe('✓')
+    expect(subscribedRow.find('.initial').text()).toBe('')
+    expect(subscribedRow.find('.initial font-awesome-icon-stub').attributes('icon')).toBe('fas,check')
+    expect(musicRow.find('.initial font-awesome-icon-stub').exists()).toBe(false)
     expect(subscribedRow.find('.colorOption').attributes('style')).not.toContain('url(')
     expect(subscribedRow.find('.colorOption').element.style.backgroundColor).toBe('rgb(0, 0, 0)')
   })

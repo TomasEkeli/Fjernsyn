@@ -193,6 +193,7 @@ User Playlists:
   Move Video to the Top: Déplacer la vidéo au début
   Move Video to the Bottom: Déplacer la vidéo à la fin
   This playlist is private or does not exist.: Cette playlist est privée ou n’existe pas.
+  Video Moved: '{title} a été déplacé à la position {position} sur {total}.'
 History:
   # On History Page
   History: 'Historique'
@@ -275,6 +276,7 @@ Settings:
       Everforest Dark Hard: Jungle Dur Sombre
       Everforest Dark Medium: Jungle Médian Sombre
       Catppuccin Latte: Latté Catppuccin
+      Valyrian: Valyrien
     Main Color Theme:
       Main Color Theme: 'Couleur principale'
       Red: 'Rouge'
@@ -365,7 +367,6 @@ Settings:
     Secondary Color Theme: 'Couleur secondaire'
         #* Main Color Theme
     UI Scale: Échelle de l'interface utilisateur
-    Expand Side Bar by Default: Étendre la barre latérale par défaut
     Disable Smooth Scrolling: Désactiver le défilement fluide
     Hide Side Bar Labels: Masquer les étiquettes dans la barre latérale
     Hide FreeTube Header Logo: Masquer le logo FreeTube dans l’en-tête
@@ -537,7 +538,7 @@ Settings:
     Hide Channels: Masquer les vidéos des chaînes
     Hide Channels Placeholder: Identifiant de la chaîne
     Display Titles Without Excessive Capitalisation: Afficher les titres sans majuscules ni ponctuation excessives
-    Hide Channel Playlists: Masquer l’onglet « playlists » de la chaîne
+    Hide Channel Playlists: Masquer l’onglet « Playlists » de la chaîne
     Hide Featured Channels: Masquer les chaînes en vedette
     Hide Channel Shorts: Masquer l’onglet « Shorts » de la chaîne
     Sections:
@@ -547,7 +548,7 @@ Settings:
       General: Général
       Subscriptions Page: Page Abonnements
     Hide Channel Podcasts: Masquer l’onglet « Podcasts » de la chaîne
-    Hide Channel Releases: Masquer l’onglet « Publications » de la chaîne
+    Hide Channel Releases: Masquer l’onglet « Sorties » de la chaîne
     Hide Subscriptions Videos: Masquer les vidéos des abonnements
     Hide Subscriptions Shorts: Masquer les shorts des abonnements
     Hide Subscriptions Live: Masquer les diffusions en direct des abonnements
@@ -634,7 +635,7 @@ Settings:
     Set Password To Prevent Access: Définir un mot de passe pour empêcher l'accès aux paramètres
     Set Password: Définir un mot de passe
     Password Settings: Mot de passe
-  Sort Settings Sections (A-Z): Trier de À à Z les rubriques des paramètres
+  Sort Settings Sections (A-Z): Trier de A à Z les rubriques des paramètres
   Return to Settings Menu: Revenir au Menu paramètres
   SABR:
     Label: Activer SABR comme backend DASH
@@ -721,8 +722,8 @@ Channel:
   Shorts:
     This channel does not currently have any shorts: Cette chaîne n’a pas encore de shorts
   Releases:
-    Releases: Publications
-    This channel does not currently have any releases: Cette chaîne n’a actuellement aucune publication
+    Releases: Sorties
+    This channel does not currently have any releases: Cette chaîne n’a actuellement aucune sortie
   Podcasts:
     Podcasts: Podcasts
     This channel does not currently have any podcasts: Cette chaîne n’a pas encore de podcast
@@ -1081,7 +1082,6 @@ Age Restricted:
 Close Banner: Fermer la bannière
 # French is the only language that should change this (they have a space before the colon)
 Display Label: '{label} : {value}'
-checkmark: ✓
 Feed:
   Feed Last Updated: 'Dernière mise à jour du flux {feedName} : {date}'
   Refresh Feed: Rafraîchir {subscriptionName}

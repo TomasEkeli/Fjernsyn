@@ -74,7 +74,15 @@
               class="initial"
               dir="auto"
             >
-              {{ rowBubble(profile).text }}
+              <FontAwesomeIcon
+                v-if="isProfileSubscribed(profile)"
+                :icon="['fas', 'check']"
+              />
+              <template
+                v-else
+              >
+                {{ rowBubble(profile).text }}
+              </template>
             </div>
           </div>
           <p
@@ -197,7 +205,7 @@ function rowBubble(profile) {
   return profileBubble(subscribed ? null : readProfilePicture(store.getters.getProfilePictures, profile._id), {
     bgColor: profile.bgColor,
     textColor: profile.textColor,
-    initial: subscribed ? t('checkmark') : profileInitials.value[profile._id]
+    initial: subscribed ? '' : profileInitials.value[profile._id]
   })
 }
 

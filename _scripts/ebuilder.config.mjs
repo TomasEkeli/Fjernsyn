@@ -1,6 +1,6 @@
 import packageDetails from '../package.json' with { type: 'json' }
 
-/** @type {import('electron-builder').Configuration} */
+/** @satisfies {import('electron-builder').Configuration} */
 export default {
   // The fork's own id, not one under upstream's io.freetubeapp domain. On
   // Windows the installer's identity follows it, so Fjernsyn installs beside

@@ -657,6 +657,8 @@ function runApp() {
       })
     }
 
+    // Fjernsyn: Electron stays out. Upstream PR 10192 keeps it, and here that
+    // degraded every po token minted (thoughts/2026-12-05-potoken-403-investigation.md)
     const fixedUserAgent = session.defaultSession.getUserAgent()
       .split(' ')
       .filter(part => !part.includes('Electron') && !part.includes(packageDetails.productName))
@@ -1131,6 +1133,8 @@ function runApp() {
           return '#f3ead3'
         case 'catppuccin-latte':
           return '#eff1f5'
+        case 'valyrian':
+          return '#0e1b28'
         case 'system':
         default:
           return nativeTheme.shouldUseDarkColors ? '#212121' : '#f1f1f1'

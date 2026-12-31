@@ -370,7 +370,6 @@ Settings:
       Catppuccin Latte Red: Kopi Susu Latte Merah
     Secondary Color Theme: 'Warna Tema Sekunder'
         #* Main Color Theme
-    Expand Side Bar by Default: Perluas Bilah Samping
     UI Scale: Skala UI
     Disable Smooth Scrolling: Nonaktifkan Gulir Halus
     Hide Side Bar Labels: Sembunyikan Label Bilah Samping
@@ -1073,7 +1072,6 @@ Cancel: Batal
 Go to page: Pergi ke {page}
 Ok: Oke
 Yes, Open Link: Ya, Buka Tautan
-checkmark: ✓
 Close Banner: Tutup Banner
 Search Listing:
   Label:

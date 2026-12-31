@@ -271,9 +271,9 @@ Settings:
       Everforest Light Hard: Everforest luma forta
       Everforest Light Medium: Everforest luma meza
       Everforest Light Low: Everforest luma malforta
+      Valyrian: Valyrian
     Theme Settings: Etoso
     Match Top Bar with Main Color: Igi suprobreton kongrui kun ĉefa koloro
-    Expand Side Bar by Default: Defaŭlte pligrandigi flankobreton
     Disable Smooth Scrolling: Malŝalti glatan rulumon
     UI Scale: Interfaca skalo
     Hide Side Bar Labels: Kaŝi flankobretajn etikedojn
@@ -1127,7 +1127,6 @@ Yes, Delete: Jes, forigi
 Yes, Restart: Jes, restartigi
 Yes, Open Link: Jes, malfermi ligilon
 Cancel: Nuligi
-checkmark: ✓
 Display Label: '{label}: {value}'
 KeyboardShortcutTemplate: '{label} ({shortcut})'
 shortcutJoinOperator: +

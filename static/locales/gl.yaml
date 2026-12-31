@@ -253,7 +253,6 @@ Settings:
   Theme Settings:
     Theme Settings: 'Tema'
     Match Top Bar with Main Color: 'Combinar cor principal coa barra superior'
-    Expand Side Bar by Default: 'Expandir barra lateral por defecto'
     Disable Smooth Scrolling: 'Desactivar desprazamento suavizado'
     UI Scale: 'Escala da interface'
     Base Theme:
@@ -1080,7 +1079,6 @@ Description:
   Expand Description: '...máis'
   Collapse Description: Amosar menos
 Cancel: Cancelar
-checkmark: ✓
 Display Label: '{label}: {value}'
 KeyboardShortcutTemplate: '{label} ({shortcut})'
 shortcutJoinOperator: +

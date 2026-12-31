@@ -199,6 +199,7 @@ User Playlists:
   Move Video to the Top: Flytta videon högst upp
   Move Video to the Bottom: Flytta videon längst ned
   This playlist is private or does not exist.: Den här spellistan är privat eller finns inte.
+  Video Moved: Flytad {title} till position {position} av {total}.
 History:
   # On History Page
   History: 'Historik'
@@ -281,6 +282,7 @@ Settings:
       Everforest Light Low: Everforest ljus – låg kontrast
       Catppuccin Frappe: Catppuccin Frappe
       Catppuccin Latte: Catppuccin Latte
+      Valyrian: Valyriska
     Main Color Theme:
       Main Color Theme: 'Huvudfärg'
       Red: 'Röd'
@@ -371,7 +373,6 @@ Settings:
     Secondary Color Theme: 'Sekundärfärg'
         #* Main Color Theme
     UI Scale: Gränssnittsskala
-    Expand Side Bar by Default: Visa sidpanelen utfälld som standard
     Disable Smooth Scrolling: Inaktivera mjuk rullning
     Hide Side Bar Labels: Dölj etiketter i sidpanelen
     Hide FreeTube Header Logo: Dölj FreeTube-logotypen i sidhuvudet
@@ -1077,7 +1078,6 @@ Close Banner: Stäng banderollen
 Feed:
   Feed Last Updated: 'Flödet ”{feedName}” uppdaterades senast {date}'
   Refresh Feed: Uppdatera {subscriptionName}
-checkmark: ✓
 Display Label: '{label}: {value}'
 Search Listing:
   Label:
