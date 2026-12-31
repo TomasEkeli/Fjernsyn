@@ -369,7 +369,6 @@ Settings:
         #* Main Color Theme
     UI Scale: Grensesnittskalering
     Disable Smooth Scrolling: Slå av jevn skrolling
-    Expand Side Bar by Default: Utvidet sidefelt som standard
     Hide Side Bar Labels: Skjul etiketter i sidefeiltet
     Hide FreeTube Header Logo: Skjul FreeTubes tittel og logo
   Player Settings:
@@ -1069,7 +1068,6 @@ Clipboard:
 Hashtag:
   Hashtag: Emneknagg
   This hashtag does not currently have any videos: Denne emneknaggen har ingen videoer enda
-checkmark: ✓
 Cancel: Avbryt
 Yes, Restart: Ja, start på nytt
 Search Listing:

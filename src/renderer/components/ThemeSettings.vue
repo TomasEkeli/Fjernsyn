@@ -11,10 +11,10 @@
           @change="updateBarColor"
         />
         <FtToggleSwitch
-          :label="$t('Settings.Theme Settings.Expand Side Bar by Default')"
+          :label="$t('Settings.Theme Settings.Show Navigation Labels')"
           compact
           :default-value="expandSideBar"
-          @change="handleExpandSideBar"
+          @change="updateExpandSideBar"
         />
         <FtToggleSwitch
           v-if="usingElectron"
@@ -147,6 +147,7 @@ const BASE_THEME_VALUES = [
   'nordic',
   'hotPink',
   'pastelPink',
+  'valyrian',
   // Third group
   'catppuccinFrappe',
   'catppuccinLatte',
@@ -174,6 +175,7 @@ const baseThemeNames = computed(() => [
   t('Settings.Theme Settings.Base Theme.Nordic'),
   t('Settings.Theme Settings.Base Theme.Hot Pink'),
   t('Settings.Theme Settings.Base Theme.Pastel Pink'),
+  t('Settings.Theme Settings.Base Theme.Valyrian'),
   // Third group
   t('Settings.Theme Settings.Base Theme.Catppuccin Frappe'),
   t('Settings.Theme Settings.Base Theme.Catppuccin Latte'),
@@ -244,24 +246,20 @@ function updateSecColor(value) {
   store.dispatch('updateSecColor', value)
 }
 
-/** @type {import('vue').ComputedRef<boolean>} */
+/**
+ * The navigation lives in the top bar here, so this is the only control over
+ * whether its icons carry their names. Upstream dropped it when the state
+ * became the hamburger's, and this fork has no hamburger.
+ * @type {import('vue').ComputedRef<boolean>}
+ */
 const expandSideBar = computed(() => {
   return store.getters.getExpandSideBar
-})
-
-/** @type {import('vue').ComputedRef<boolean>} */
-const isSideNavOpen = computed(() => {
-  return store.getters.getIsSideNavOpen
 })
 
 /**
  * @param {boolean} value
  */
-function handleExpandSideBar(value) {
-  if (isSideNavOpen.value !== value) {
-    store.commit('toggleSideNav')
-  }
-
+function updateExpandSideBar(value) {
   store.dispatch('updateExpandSideBar', value)
 }
 

@@ -367,7 +367,6 @@ Settings:
         #* Main Color Theme
     UI Scale: Tỉ lệ UI
     Disable Smooth Scrolling: Tắt cuộn mượt
-    Expand Side Bar by Default: Mở rộng thanh bên theo mặc định
     Hide Side Bar Labels: Ẩn nhãn thanh bên
     Hide FreeTube Header Logo: Ẩn logo FreeTube trên thanh trên
   Player Settings:
@@ -1071,7 +1070,6 @@ Cancel: Hủy bỏ
 Moments Ago: vừa xong
 Yes, Delete: Có, xóa đi
 Display Label: '{label}: {value}'
-checkmark: ✓
 Yes, Restart: Có, khởi đông lại đi
 KeyboardShortcutTemplate: '{label} ({shortcut})'
 shortcutJoinOperator: +

@@ -16,7 +16,6 @@ vi.mock('../store/index', async () => {
         getMainColor: 'Red',
         getSecColor: 'Blue',
         getExpandSideBar: false,
-        getIsSideNavOpen: false,
         getHideLabelsSideBar: false,
         getHideHeaderLogo: false,
         getUiScale: 100,
@@ -106,5 +105,23 @@ describe('the frameless window setting', () => {
 
     expect(toggle(wrapper, 'Disable Smooth Scrolling').find('input').element.checked).toBe(false)
     expect(toggle(wrapper, 'Frameless Window').find('input').element.checked).toBe(true)
+  })
+})
+
+describe('the navigation labels setting', () => {
+  it('is offered, showing the saved value', async () => {
+    const labels = toggle(await mountSettings(), 'Show Navigation Labels')
+
+    expect(labels).toBeDefined()
+    expect(labels.find('input').element.checked).toBe(false)
+  })
+
+  it('saves straight away, with no restart asked for', async () => {
+    const wrapper = await mountSettings()
+
+    await toggle(wrapper, 'Show Navigation Labels').find('input').setValue(true)
+
+    expect(store.dispatched).toEqual([{ type: 'updateExpandSideBar', payload: true }])
+    expect(wrapper.findComponent(FtPrompt).exists()).toBe(false)
   })
 })

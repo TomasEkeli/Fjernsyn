@@ -159,4 +159,7 @@
 
 .sliderContainer {
   display: grid;
+
+  --swiper-pagination-color: var(--primary-color);
+  --swiper-navigation-color: var(--primary-color);
 }

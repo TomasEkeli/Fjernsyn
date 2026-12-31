@@ -253,7 +253,6 @@ Settings:
   Theme Settings:
     Theme Settings: 'Тема'
     Match Top Bar with Main Color: 'Усклади горњу траку са главном бојом'
-    Expand Side Bar by Default: 'Подразумевано прошири бочну траку'
     Disable Smooth Scrolling: 'Онемогући глатко прелажење'
     UI Scale: 'Скала корисничког интерфејса'
     Base Theme:
@@ -984,7 +983,6 @@ Age Restricted:
   This channel is age restricted: Овај канал је ограничен према узрасту
   This video is age restricted: Овај видео снимак је ограничен према узрасту
 Display Label: '{label}: {value}'
-checkmark: ✓
 Feed:
   Feed Last Updated: 'Фид {feedName} је последњи пут ажуриран: {date}'
   Refresh Feed: Освежи {subscriptionName}

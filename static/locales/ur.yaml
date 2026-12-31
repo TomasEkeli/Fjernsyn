@@ -234,7 +234,6 @@ Settings:
   Theme Settings:
     Theme Settings: تھیم
     Match Top Bar with Main Color: اوپری بار کو مین کلر سے ملائیں
-    Expand Side Bar by Default: سائیڈ بار کو ڈیفالٹ کے طور پر پھیلائیں
     Disable Smooth Scrolling: اسموتھ اسکرولنگ غیر فعال کریں
     UI Scale: انٹرفیس (UI) کا اسکیل
     Hide Side Bar Labels: سائیڈ بار کے لیبلز چھپائیں
@@ -1063,7 +1062,6 @@ Yes, Delete: جی ہاں، حذف کریں
 Yes, Restart: جی ہاں، دوبارہ شروع کریں
 Yes, Open Link: جی ہاں، لنک کھولیں
 Cancel: منسوخ کریں
-checkmark: ✓
 Display Label: '{label}: {value}'
 KeyboardShortcutTemplate: '{label} ({shortcut})'
 shortcutJoinOperator: +

@@ -1484,6 +1484,7 @@ function resized(entries) {
 
 // shaka-player ships with some locales prebundled and already loaded
 const loadedLocales = new Set(process.env.SHAKA_LOCALES_PREBUNDLED)
+const decoratedLocalizations = new Set()
 
 /**
  * @param {string} locale
@@ -1521,17 +1522,22 @@ async function setLocale(locale) {
       return
     }
 
+    // Already has the shortcut from a previous call, nothing to do
+    if (decoratedLocalizations.has(originalLocalization)) {
+      shakaControlKeysToShortcutLocalizations.set(shakaControlKey, originalLocalization)
+      return
+    }
+
     const localizationWithShortcut = addKeyboardShortcutToActionTitle(
       originalLocalization,
       shortcut
     )
 
     shakaControlKeysToShortcutLocalizations.set(shakaControlKey, localizationWithShortcut)
+    decoratedLocalizations.add(localizationWithShortcut)
   })
 
   localization.insert(shakaLocale, shakaControlKeysToShortcutLocalizations)
-
-  events.dispatchEvent(new CustomEvent('localeChanged'))
 }
 
 watch(locale, setLocale)
@@ -2560,12 +2566,14 @@ function registerAudioTrackSelection() {
   /** @implements {shaka.extern.IUIElement.Factory} */
   class AudioTrackSelectionFactory {
     create(rootElement, controls) {
-      return new AudioTrackSelection(events, rootElement, controls)
+      return new AudioTrackSelection(rootElement, controls)
     }
   }
 
-  shakaControls.registerElement('ft_audio_tracks', new AudioTrackSelectionFactory())
-  shakaOverflowMenu.registerElement('ft_audio_tracks', new AudioTrackSelectionFactory())
+  const audioTrackSelectionFactory = new AudioTrackSelectionFactory()
+
+  shakaControls.registerElement('ft_audio_tracks', audioTrackSelectionFactory)
+  shakaOverflowMenu.registerElement('ft_audio_tracks', audioTrackSelectionFactory)
 }
 
 function registerAutoplayToggle() {
@@ -2582,8 +2590,10 @@ function registerAutoplayToggle() {
     }
   }
 
-  shakaControls.registerElement('ft_autoplay_toggle', new AutoplayToggleFactory())
-  shakaOverflowMenu.registerElement('ft_autoplay_toggle', new AutoplayToggleFactory())
+  const autoplayToggleFactory = new AutoplayToggleFactory()
+
+  shakaControls.registerElement('ft_autoplay_toggle', autoplayToggleFactory)
+  shakaOverflowMenu.registerElement('ft_autoplay_toggle', autoplayToggleFactory)
 }
 
 function registerTheatreModeButton() {
@@ -2600,8 +2610,10 @@ function registerTheatreModeButton() {
     }
   }
 
-  shakaControls.registerElement('ft_theatre_mode', new TheatreModeButtonFactory())
-  shakaOverflowMenu.registerElement('ft_theatre_mode', new TheatreModeButtonFactory())
+  const theatreModeButtonFactory = new TheatreModeButtonFactory()
+
+  shakaControls.registerElement('ft_theatre_mode', theatreModeButtonFactory)
+  shakaOverflowMenu.registerElement('ft_theatre_mode', theatreModeButtonFactory)
 }
 
 function registerPinControlsButton() {
@@ -2690,8 +2702,10 @@ function registerFullWindowButton() {
     }
   }
 
-  shakaControls.registerElement('ft_full_window', new FullWindowButtonFactory())
-  shakaOverflowMenu.registerElement('ft_full_window', new FullWindowButtonFactory())
+  const fullWindowButtonFactory = new FullWindowButtonFactory()
+
+  shakaControls.registerElement('ft_full_window', fullWindowButtonFactory)
+  shakaOverflowMenu.registerElement('ft_full_window', fullWindowButtonFactory)
 }
 
 function registerLegacyQualitySelection() {
@@ -2725,8 +2739,10 @@ function registerLegacyQualitySelection() {
     }
   }
 
-  shakaControls.registerElement('ft_legacy_quality', new LegacyQualitySelectionFactory())
-  shakaOverflowMenu.registerElement('ft_legacy_quality', new LegacyQualitySelectionFactory())
+  const legacyQualitySelectionFactory = new LegacyQualitySelectionFactory()
+
+  shakaControls.registerElement('ft_legacy_quality', legacyQualitySelectionFactory)
+  shakaOverflowMenu.registerElement('ft_legacy_quality', legacyQualitySelectionFactory)
 }
 
 function registerStatsButton() {
@@ -2764,8 +2780,10 @@ function registerScreenshotButton() {
     }
   }
 
-  shakaControls.registerElement('ft_screenshot', new ScreenshotButtonFactory())
-  shakaOverflowMenu.registerElement('ft_screenshot', new ScreenshotButtonFactory())
+  const screenshotButtonFactory = new ScreenshotButtonFactory()
+
+  shakaControls.registerElement('ft_screenshot', screenshotButtonFactory)
+  shakaOverflowMenu.registerElement('ft_screenshot', screenshotButtonFactory)
 }
 
 function registerCopyLinkButton() {
@@ -2845,8 +2863,10 @@ function registerSkipButtons() {
     }
   }
 
-  shakaControls.registerElement('ft_skip_next', new SkipNextButtonFactory())
-  shakaOverflowMenu.registerElement('ft_skip_next', new SkipNextButtonFactory())
+  const skipNextButtonFactory = new SkipNextButtonFactory()
+
+  shakaControls.registerElement('ft_skip_next', skipNextButtonFactory)
+  shakaOverflowMenu.registerElement('ft_skip_next', skipNextButtonFactory)
 
   // skip to previous video button
   events.addEventListener('previousVideo', () => {
@@ -2859,8 +2879,10 @@ function registerSkipButtons() {
     }
   }
 
-  shakaControls.registerElement('ft_skip_previous', new SkipPreviousButtonFactory())
-  shakaOverflowMenu.registerElement('ft_skip_previous', new SkipPreviousButtonFactory())
+  const skipPreviousButtonFactory = new SkipPreviousButtonFactory()
+
+  shakaControls.registerElement('ft_skip_previous', skipPreviousButtonFactory)
+  shakaOverflowMenu.registerElement('ft_skip_previous', skipPreviousButtonFactory)
 }
 
 function registerVolumeBar() {
@@ -3313,6 +3335,7 @@ function keyboardShortcutHandler(event) {
       event.preventDefault()
       video_.paused ? video_.play() : video_.pause()
       blurTooltipButtons()
+      showOverlayControls()
       break
     case KeyboardShortcuts.VIDEO_PLAYER.PLAYBACK.LARGE_REWIND:
       // Rewind by 2x the time-skip interval (in seconds)

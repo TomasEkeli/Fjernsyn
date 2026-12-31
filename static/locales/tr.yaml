@@ -281,6 +281,7 @@ Settings:
       Everforest Light Medium: Everforest Açık Orta
       Everforest Light Low: Everforest Açık Düşük
       Catppuccin Latte: Catppuccin Latte
+      Valyrian: Valyrian
     Main Color Theme:
       Main Color Theme: 'Ana Renk Teması'
       Red: 'Kırmızı'
@@ -371,7 +372,6 @@ Settings:
     Secondary Color Theme: 'İkincil Renk Teması'
         #* Main Color Theme
     UI Scale: Kullanıcı Arayüzü Ölçeği
-    Expand Side Bar by Default: Kenar Çubuğunu Öntanımlı Olarak Genişlet
     Disable Smooth Scrolling: Düzgün Kaydırmayı Devre Dışı Bırak
     Hide Side Bar Labels: Kenar Çubuğu Etiketlerini Gizle
     Hide FreeTube Header Logo: FreeTube Başlık Logosunu Gizle
@@ -1084,7 +1084,6 @@ Age Restricted:
   This video is age restricted: Bu videoda yaş sınırlaması var
   This channel is age restricted: Bu kanalda yaş sınırlaması var
 Display Label: '{label}: {value}'
-checkmark: ✓
 Feed:
   Refresh Feed: '{subscriptionName} yenile'
   Feed Last Updated: '{feedName} akışı son güncelenme: {date}'

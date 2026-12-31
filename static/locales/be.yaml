@@ -264,7 +264,6 @@ Settings:
   Theme Settings:
     Theme Settings: 'Тэма'
     Match Top Bar with Main Color: 'Выкарыстоўваць асноўны колер да верхняй панэлі'
-    Expand Side Bar by Default: 'Разгортваць бакавую панэль па змаўчанні'
     Disable Smooth Scrolling: 'Адключыць плаўную прагортку'
     UI Scale: 'Маштаб інтэрфейсу'
     Hide Side Bar Labels: 'Схаваць надпісы на бакавой панэлі'
@@ -1005,7 +1004,6 @@ Feed:
   Feed Last Updated: 'Апошняе абнаўленне стужкі «{feedName}»: {date}'
 Display Label: '{label}: {value}'
 Cancel: Адмена
-checkmark: ✓
 Close Banner: Закрыць банер
 Go to page: Перайсці да {page}
 Moments Ago: толькі што

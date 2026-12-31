@@ -259,7 +259,6 @@ Settings:
   Theme Settings:
     Theme Settings: 'Теми'
     Match Top Bar with Main Color: 'Верхня панель основного кольору'
-    Expand Side Bar by Default: 'Розгортати бічну панель за замовчуванням'
     Disable Smooth Scrolling: 'Вимкнути плавне прокручування'
     UI Scale: 'Масштаб інтерфейсу'
     Base Theme:
@@ -1104,7 +1103,6 @@ Keys:
   shift: Shift
   enter: Enter
   plus: Плюс
-checkmark: ✓
 KeyboardShortcutTemplate: '{label} ({shortcut})'
 Age Restricted:
   This channel is age restricted: Цей канал має вікові обмеження

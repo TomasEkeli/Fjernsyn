@@ -199,6 +199,7 @@ User Playlists:
   Move Video to the Top: Tõsta video üles äärde
   Move Video to the Bottom: Tõsta video alla äärde
   This playlist is private or does not exist.: See esitusloend on privaatne või teda pole olemas.
+  Video Moved: „{title}“ on tõstetud {position}-ndaks kokku {total}-st kirjest.
 History:
   # On History Page
   History: 'Ajalugu'
@@ -281,6 +282,7 @@ Settings:
       Everforest Light Medium: Keskmine ja hele alatine mets (Everforest Light Medium)
       Everforest Dark Medium: Keskmine ja tume alatine mets (Everforest Dark Medium)
       Catppuccin Latte: Catppuccin Latte
+      Valyrian: Valüüria
     Main Color Theme:
       Main Color Theme: 'Põhiline värviteema'
       Red: 'Punane'
@@ -372,7 +374,6 @@ Settings:
         #* Main Color Theme
     UI Scale: Kasutajaliidese suurus
     Disable Smooth Scrolling: Ära kasuta sujuvat kerimist
-    Expand Side Bar by Default: Vaikimisi näita külgriba laiana
     Hide Side Bar Labels: Peida külgriba sildid
     Hide FreeTube Header Logo: Peida FreeTube'i päise logo
   Player Settings:
@@ -1079,7 +1080,6 @@ Age Restricted:
   This channel is age restricted: Kanali vaatamisel on vanusepiirang
   This video is age restricted: Video vaatamisel on vanusepiirang
 Close Banner: Sulge rekaampilt
-checkmark: ✓
 Display Label: '{label}: {value}'
 Feed:
   Feed Last Updated: 'Tellimustevoo „{feedName}“ viimane uuendus: {date}'

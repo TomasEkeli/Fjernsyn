@@ -365,7 +365,6 @@ Settings:
     Secondary Color Theme: 'ערכת צבע משנית'
         #* Main Color Theme
     UI Scale: יחס גודל הממשק
-    Expand Side Bar by Default: הרחבת סרגל צד כברירת מחדל
     Disable Smooth Scrolling: השבתת גלילה חלקה
     Hide Side Bar Labels: הסתרת התוויות בסרגל הצד
     Hide FreeTube Header Logo: הסתרת הלוגו התחתון של FreeTube
@@ -1031,7 +1030,6 @@ Yes, Restart: כן, להפעיל מחדש
 Yes, Delete: כן, למחוק
 Yes, Open Link: כן, לפתוח את הקישור
 Cancel: ביטול
-checkmark: ✓
 Tag already exists: התגית „{tagName}” כבר קיימת
 Moments Ago: לפני מס׳ רגעים
 Display Label: '{label}:‏ {value}'

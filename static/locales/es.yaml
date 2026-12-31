@@ -366,7 +366,6 @@ Settings:
     Secondary Color Theme: 'Color secundario'
         #* Main Color Theme
     UI Scale: Escala de IU
-    Expand Side Bar by Default: Expandir barra lateral por defecto
     Disable Smooth Scrolling: Desactivar desplazamiento suave
     Hide Side Bar Labels: Ocultar las etiquetas de la barra lateral
     Hide FreeTube Header Logo: Ocultar el logotipo de Freetube de la parte superior
@@ -1057,7 +1056,6 @@ Close Banner: Cerrar el banner
 Age Restricted:
   This channel is age restricted: Este canal está restringido por edad
   This video is age restricted: Este vídeo está restringido por edad
-checkmark: ✓
 Display Label: '{label}: {value}'
 Feed:
   Feed Last Updated: '{feedName} feed actualizado por última vez: {date}'

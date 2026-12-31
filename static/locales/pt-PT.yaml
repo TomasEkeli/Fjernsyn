@@ -253,7 +253,6 @@ Settings:
   Theme Settings:
     Theme Settings: Tema
     Match Top Bar with Main Color: Utilizar cor principal na barra superior
-    Expand Side Bar by Default: Expandir barra lateral por definição
     Disable Smooth Scrolling: Desativar deslocação suave
     UI Scale: Escala da interface
     Base Theme:
@@ -1036,7 +1035,6 @@ Search Listing:
 Search character limit: 'A pesquisa excede o limite de {searchCharacterLimit} caracteres permitidos'
 Yes, Open Link: Sim, abrir hiperligação
 Cancel: Cancelar
-checkmark: ✓
 Moments Ago: há momentos
 Yes, Delete: Sim, eliminar
 Yes, Restart: Sim, reiniciar

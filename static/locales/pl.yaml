@@ -275,6 +275,7 @@ Settings:
       Everforest Dark Low: Everforest Lekko Ciemny
       Everforest Light Medium: Everforest Jasny
       Catppuccin Latte: Catppuccin Latte
+      Valyrian: Walyriański
     Main Color Theme:
       Main Color Theme: 'Główny kolor motywu'
       Red: 'Czerwony'
@@ -365,7 +366,6 @@ Settings:
     Secondary Color Theme: 'Drugi kolor motywu'
         #* Main Color Theme
     UI Scale: Skala UI
-    Expand Side Bar by Default: Domyślnie rozwiń pasek boczny
     Disable Smooth Scrolling: Wyłącz płynne przewijanie
     Hide Side Bar Labels: Schowaj etykiety paska bocznego
     Hide FreeTube Header Logo: Schowaj logo FreeTube z paska górnego
@@ -710,7 +710,7 @@ Channel:
   Posts:
     This channel currently does not have any posts: Ten kanał nie ma obecnie żadnych wpisów
     votes: '{votes} głosów'
-    Reveal Answers: Pokaż odpowiedzi
+    Reveal Answers: Ujawnij odpowiedzi
     Hide Answers: Schowaj odpowiedzi
     Video hidden by FreeTube: Film schowany przez FreeTube
     View Full Post: Zobacz całe wpisy
@@ -1079,7 +1079,6 @@ Age Restricted:
   This video is age restricted: Ten film ma ograniczenie wiekowe
   This channel is age restricted: Ten kanał ma ograniczenie wiekowe
 Close Banner: Zamknij Baner
-checkmark: ✓
 Display Label: '{label}: {value}'
 Feed:
   Refresh Feed: Odśwież „{subscriptionName}”
