@@ -138,7 +138,7 @@ function routeFor(answer) {
       return null
     }
 
-    return answer.timestamp > 0 ? { ...route, query: { timestamp: answer.timestamp } } : route
+    return typeof answer.timestamp === 'number' && answer.timestamp >= 0 ? { ...route, query: { timestamp: answer.timestamp } } : route
   }
 
   if (answer.kind === 'channel') {

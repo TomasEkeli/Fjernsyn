@@ -112,11 +112,11 @@ describe('resolvePeerTubeEntry', () => {
     })
   })
 
-  it('does not ask for a start at zero, as the YouTube path does not', async () => {
+  it('asks for a start at zero, so the saved position does not win', async () => {
     setUp(videoAnswer(0))
 
     expect(await resolvePeerTubeEntry(`${WATCH_URL}?start=0`)).toEqual({
-      route: { path: `/peertube/watch/video.blender.org/${UUID}` },
+      route: { path: `/peertube/watch/video.blender.org/${UUID}`, query: { timestamp: 0 } },
     })
   })
 

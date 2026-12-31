@@ -144,6 +144,21 @@ describe('the deep link handler', () => {
     expect(openInternalPath).toHaveBeenCalledWith({ path: '/watch/dQw4w9WgXcQ', query: {}, doCreateNewWindow: false })
   })
 
+  it('opens a video at 0s when the link asks for it, so the saved position does not win', async () => {
+    openPeerTubeEntry.mockResolvedValue(null)
+    const dispatch = store.dispatch
+    store.dispatch = (type, payload) => {
+      return type === 'getYoutubeUrlInfo'
+        ? Promise.resolve({ urlType: 'video', videoId: 'dQw4w9WgXcQ', timestamp: 0, playlistId: null })
+        : dispatch(type, payload)
+    }
+    await mountApp()
+
+    await openUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=0s')
+
+    expect(openInternalPath).toHaveBeenCalledWith({ path: '/watch/dQw4w9WgXcQ', query: { timestamp: 0 }, doCreateNewWindow: false })
+  })
+
   it('ignores an empty link, as before', async () => {
     await mountApp()
 

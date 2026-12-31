@@ -615,7 +615,7 @@ async function goToSearch(queryText, { event }) {
         }
 
         const query = {}
-        if (timestamp) {
+        if (timestamp != null) {
           query.timestamp = timestamp
         }
         if (playlistId && playlistId.length > 0) {

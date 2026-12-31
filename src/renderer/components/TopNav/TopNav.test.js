@@ -178,6 +178,19 @@ describe('the search bar', () => {
     })
   })
 
+  it('opens a video at 0s when the link asks for it, so the saved position does not win', async () => {
+    openPeerTubeEntry.mockResolvedValue(null)
+    youtubeUrlInfo = { urlType: 'video', videoId: 'dQw4w9WgXcQ', timestamp: 0, playlistId: null }
+    const wrapper = await mountTopNav()
+
+    await search(wrapper, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=0s')
+
+    expect(openInternalPath).toHaveBeenCalledWith(expect.objectContaining({
+      path: '/watch/dQw4w9WgXcQ',
+      query: { timestamp: 0 },
+    }))
+  })
+
   it('clears the search bar when the PeerTube page opened in a new window', async () => {
     openPeerTubeEntry.mockResolvedValue('opened')
     const wrapper = await mountTopNav()

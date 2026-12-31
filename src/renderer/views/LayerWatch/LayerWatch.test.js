@@ -949,6 +949,15 @@ describe('history', () => {
     expect(dispatched('updateHistory').map(record => record.watchProgress)).toEqual([100, 30])
   })
 
+  it('takes a timestamp of 0s over the progress already stored', async () => {
+    store.setGetter('getHistoryCacheById', { [UUID]: { videoId: UUID, watchProgress: 100 } })
+    const { wrapper } = await openWatchPage(playableVideo(), `${WATCH_PATH}?timestamp=0`)
+    findPlayer(wrapper).vm.$emit('loaded')
+    await flushPromises()
+
+    expect(dispatched('updateHistory').map(record => record.watchProgress)).toEqual([0])
+  })
+
   it('holds the description as plain text, which the old list card cannot turn into HTML', async () => {
     const { wrapper } = await openWatchPage(playableVideo({ description: HOSTILE_DESCRIPTION }))
 
@@ -993,6 +1002,13 @@ describe('resuming', () => {
     const { wrapper } = await openWatchPage(playableVideo(), `${WATCH_PATH}?timestamp=30`)
 
     expect(findPlayer(wrapper).props('startTime')).toBe(30)
+  })
+
+  it('starts from 0s when asked to, before the stored position', async () => {
+    store.setGetter('getHistoryCacheById', { [UUID]: { videoId: UUID, watchProgress: 100 } })
+    const { wrapper } = await openWatchPage(playableVideo(), `${WATCH_PATH}?timestamp=0`)
+
+    expect(findPlayer(wrapper).props('startTime')).toBe(0)
   })
 
   it('starts from the beginning of a video watched to its end', async () => {
