@@ -1438,7 +1438,7 @@ function handleVideoLoaded() {
   if (rememberHistory.value) {
     const entry = historyEntry()
 
-    if (timestamp) {
+    if (timestamp !== null) {
       store.dispatch('updateHistory', historyRecord(timestamp))
     } else if (entry !== undefined) {
       store.dispatch('updateHistory', historyRecord(entry.watchProgress))
